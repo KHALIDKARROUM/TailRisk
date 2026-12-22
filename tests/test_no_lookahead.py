@@ -8,7 +8,7 @@ import numpy as np
 import pytest
 
 from tailrisk.backtest import run_backtest, select
-from tailrisk.data import VIX
+from tailrisk.data import VIX, Book
 from tailrisk.models import COLUMNS, MODELS
 
 CUT = 823  # position in the return series; deliberately not on a refit boundary
@@ -20,8 +20,10 @@ def runs(prices):
     shocks = np.random.default_rng(9).normal(0, 0.08, tampered.iloc[CUT + 1 :].shape)
     tampered.iloc[CUT + 1 :] *= np.exp(shocks)
     tampered.iloc[CUT + 1 :, tampered.columns.get_loc(VIX)] = 90.0
-    book = {"mix": {"SPY": 0.5, "TLT": 0.3, "GLD": 0.2}}
-    return run_backtest(prices, book, n_jobs=1), run_backtest(tampered, book, n_jobs=1)
+    # A negative weight, because the Moroccan books are bills to pay.
+    weights = {"SPY": 0.5, "TLT": 0.3, "GLD": -0.2}
+    book = {"mix": Book("Mix", "test", "USD", weights, "")}
+    return tuple(run_backtest({"test": p}, book, n_jobs=1) for p in (prices, tampered))
 
 
 @pytest.mark.parametrize("model", MODELS)

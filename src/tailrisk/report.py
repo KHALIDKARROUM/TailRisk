@@ -17,15 +17,15 @@ from matplotlib.ticker import PercentFormatter
 from scipy.stats import binom
 
 from tailrisk.backtest import select
-from tailrisk.data import PORTFOLIOS
+from tailrisk.data import BOOKS
 from tailrisk.evaluation import CRISES, ZONE_WINDOW, rolling_breaches
 from tailrisk.models import MODELS
 
-PORTFOLIO_LABELS = {
-    "equity": "US equity",
-    "balanced": "60/40",
-    "multi_asset": "Multi-asset",
-}
+# Two shocks that Moroccan importers remember, one per currency and commodity risk.
+CRISIS_PANELS = (
+    ("oil_bill", "2020-01-02", "2020-12-31", "Oil bill in 2020: COVID-19"),
+    ("dollar_bill", "2022-01-03", "2022-12-30", "Dollar bill in 2022: the strong dollar"),
+)
 INK, MUTED, GRID, SURFACE = "#191919", "#666666", "#e6e6e6", "#ffffff"
 BLUE, ORANGE, GRAY, CRITICAL = "#257de0", "#f47230", "#b8b8b8", "#dc3c3d"
 STYLE = {
@@ -55,17 +55,12 @@ STYLE = {
 
 
 def crisis_chart(forecasts: pd.DataFrame, path: Path) -> None:
-    """How the common bank default and the ensemble behaved in the two worst crises."""
-    slow, fast = (select(forecasts, "equity", m) for m in ("hist_sim", "ensemble"))
-    windows = (
-        ("2008-07-01", "2009-06-30", "2008 financial crisis"),
-        ("2020-01-02", "2020-12-31", "COVID-19 crash and recovery"),
-    )
+    """How the common bank default and the ensemble behaved in two Moroccan shocks."""
     with plt.rc_context(STYLE):
-        fig, axes = plt.subplots(1, 2, figsize=(11, 4.3), sharey=True)
-        for ax, (first, last, title) in zip(axes, windows, strict=True):
-            s, f = slow.loc[first:last], fast.loc[first:last]
-            ax.vlines(s.index, 0, -s["loss"], color=GRAY, linewidth=1, label="Daily return")
+        fig, axes = plt.subplots(1, 2, figsize=(11, 4.3))
+        for ax, (book, first, last, title) in zip(axes, CRISIS_PANELS, strict=True):
+            s, f = (select(forecasts, book, m).loc[first:last] for m in ("hist_sim", "ensemble"))
+            ax.vlines(s.index, 0, -s["loss"], color=GRAY, linewidth=1, label="Daily gain or loss")
             ax.plot(s.index, -s["var99"], color=ORANGE, lw=2, label="Historical simulation limit")
             ax.plot(f.index, -f["var99"], color=BLUE, lw=2, label="Ensemble limit")
             for frame, color in ((s, ORANGE), (f, BLUE)):
@@ -91,8 +86,9 @@ def crisis_chart(forecasts: pd.DataFrame, path: Path) -> None:
             )
             ax.xaxis.set_major_locator(mdates.MonthLocator(interval=2))
             ax.xaxis.set_major_formatter(mdates.ConciseDateFormatter(ax.xaxis.get_major_locator()))
+            small = f["loss"].abs().max() < 0.05  # the dirham moves far less than oil
+            ax.yaxis.set_major_formatter(PercentFormatter(1, decimals=1 if small else 0))
             ax.grid(axis="x", visible=False)
-        axes[0].yaxis.set_major_formatter(PercentFormatter(1, decimals=0))
         handles, labels = axes[0].get_legend_handles_labels()
         fig.legend(handles, labels, loc="lower center", ncols=3, frameon=False)
         fig.tight_layout(rect=(0, 0.06, 1, 1))
@@ -103,9 +99,9 @@ def crisis_chart(forecasts: pd.DataFrame, path: Path) -> None:
 def breach_chart(summary: pd.DataFrame, path: Path) -> None:
     """Breach rate of every model against the 1% target and its sampling band."""
     with plt.rc_context(STYLE):
-        fig, axes = plt.subplots(1, 3, figsize=(11, 3.9), sharey=True, sharex=True)
+        fig, axes = plt.subplots(1, len(BOOKS), figsize=(13, 3.9), sharey=True, sharex=True)
         order = list(MODELS)[::-1]
-        for ax, (portfolio, label) in zip(axes, PORTFOLIO_LABELS.items(), strict=True):
+        for ax, (portfolio, book) in zip(axes, BOOKS.items(), strict=True):
             block = summary[summary["portfolio"] == portfolio].set_index("model").loc[order]
             n = int(block["days"].iloc[0])
             band = binom.ppf([0.025, 0.975], n, 0.01) / n
@@ -124,14 +120,16 @@ def breach_chart(summary: pd.DataFrame, path: Path) -> None:
                 zorder=3,
             )
             ax.set_yticks(y, [MODELS[m] for m in order], color=INK)
-            ax.set_title(label)
+            ax.set_title(book.label)
             ax.xaxis.set_major_formatter(PercentFormatter(1, decimals=1))
             ax.set_xlim(0.005, 0.025)
             ax.grid(axis="x", visible=False)
-        axes[1].set_xlabel(
+        fig.supxlabel(
             "Share of days with a loss beyond the 99% VaR. Dashed line: 1% target. "
             "Shaded: 95% sampling range.\n"
-            "Filled: inside the range. Hollow: outside."
+            "Filled: inside the range. Hollow: outside.",
+            fontsize=10,
+            color=MUTED,
         )
         fig.tight_layout()
         fig.savefig(path)
@@ -145,7 +143,7 @@ def dashboard_data(forecasts: pd.DataFrame, summary: pd.DataFrame) -> dict:
         return np.rint(values.to_numpy() * 1e4).astype(int).tolist()
 
     portfolios = {}
-    for name, weights in PORTFOLIOS.items():
+    for name, book in BOOKS.items():
         models = {}
         for model in MODELS:
             f = select(forecasts, name, model)
@@ -156,8 +154,10 @@ def dashboard_data(forecasts: pd.DataFrame, summary: pd.DataFrame) -> dict:
                 "rolling": rolling_breaches(hit).tolist(),
             }
         portfolios[name] = {
-            "label": PORTFOLIO_LABELS[name],
-            "weights": weights,
+            "label": book.label,
+            "meaning": book.meaning,
+            "currency": book.currency,
+            "dates": [d.strftime("%Y-%m-%d") for d in f.index],
             "loss": bp(f["loss"]),
             "models": models,
         }
@@ -175,7 +175,6 @@ def dashboard_data(forecasts: pd.DataFrame, summary: pd.DataFrame) -> dict:
         "mcs_p",
     ]
     return {
-        "dates": [d.strftime("%Y-%m-%d") for d in f.index],
         "zoneWindow": ZONE_WINDOW,
         "models": MODELS,
         "periods": CRISES,

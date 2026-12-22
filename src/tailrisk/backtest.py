@@ -1,14 +1,15 @@
-"""Run every model on every portfolio, walking forward through time."""
+"""Run every model on every book, walking forward through time."""
 
 from __future__ import annotations
 
 import os
+from collections.abc import Mapping
 
 import numpy as np
 import pandas as pd
 from joblib import Parallel, delayed
 
-from tailrisk.data import PORTFOLIOS, portfolio_returns
+from tailrisk.data import BOOKS, Book, portfolio_returns
 from tailrisk.models import (
     BURN_IN,
     GARCH_REFIT,
@@ -44,16 +45,16 @@ def select(forecasts: pd.DataFrame, portfolio: str, model: str) -> pd.DataFrame:
 
 
 def run_backtest(
-    prices: pd.DataFrame,
-    portfolios: dict[str, dict[str, float]] = PORTFOLIOS,
+    markets: Mapping[str, pd.DataFrame],
+    books: Mapping[str, Book] = BOOKS,
     n_jobs: int | None = None,
 ) -> pd.DataFrame:
     """Tidy frame indexed by (portfolio, model, date) with realised ``loss`` and the forecasts."""
-    assets, vix = split_inputs(prices)
-    series = {name: portfolio_returns(assets, w) for name, w in portfolios.items()}
-    tasks, owners = [], []
-    for name, returns in series.items():
-        new = _tasks(returns, assets, vix)
+    series, tasks, owners = {}, [], []
+    for name, book in books.items():
+        assets, vix = split_inputs(markets[book.market])
+        series[name] = portfolio_returns(assets, book.weights)
+        new = _tasks(series[name], assets, vix)
         tasks += new
         owners += [name] * len(new)
     n_jobs = n_jobs or max(1, (os.cpu_count() or 2) - 4)

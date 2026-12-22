@@ -1,23 +1,28 @@
-"""Market data: download, cache and sanity-check daily adjusted closes.
+"""What is measured, and the clean price tables it is measured on.
 
-Raw prices are cached under ``data/`` and are deliberately not committed: Yahoo Finance data is
-free to use but not ours to redistribute. ``tailrisk data`` rebuilds the cache.
+Two markets, each with its own calendar: Morocco in dirhams, and the United States in dollars as a
+reference. Raw prices are cached under ``data/`` and are deliberately not committed: they are free
+to use but not ours to redistribute. ``tailrisk data`` rebuilds the cache.
 """
 
 from __future__ import annotations
 
-import json
-import time
+from collections.abc import Mapping
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
 from pathlib import Path
-from urllib.error import URLError
-from urllib.parse import quote, urlencode
-from urllib.request import Request, urlopen
 
 import numpy as np
 import pandas as pd
 
-ASSETS: dict[str, str] = {
+from tailrisk.sources import brent_spot, dirham_rates, yahoo
+
+MOROCCO_ASSETS: dict[str, str] = {
+    "USD": "US dollar, in dirhams",
+    "BRENT": "Brent crude oil, in dirhams",
+    "IAM": "Maroc Telecom shares with dividends, in dirhams",
+}
+US_ASSETS: dict[str, str] = {
     "SPY": "US equities",
     "EFA": "Developed ex-US equities",
     "EEM": "Emerging-market equities",
@@ -28,72 +33,102 @@ ASSETS: dict[str, str] = {
     "VNQ": "US real estate",
 }
 VIX = "^VIX"
-START = "2004-11-18"  # first day on which every fund above trades
+MOROCCO_START = "2004-12-13"  # Maroc Telecom's first day in Paris
+US_START = "2004-11-18"  # first day on which every fund above trades
 
-PORTFOLIOS: dict[str, dict[str, float]] = {
-    "equity": {"SPY": 1.0},
-    "balanced": {"SPY": 0.60, "IEF": 0.40},
-    "multi_asset": {
-        "SPY": 0.25,
-        "EFA": 0.15,
-        "EEM": 0.10,
-        "IEF": 0.15,
-        "TLT": 0.10,
-        "LQD": 0.10,
-        "GLD": 0.075,
-        "VNQ": 0.075,
-    },
+
+@dataclass(frozen=True)
+class Book:
+    """A position to measure. A weight of -1 is a bill to pay: it loses when the price rises."""
+
+    label: str
+    market: str
+    currency: str
+    weights: Mapping[str, float]
+    meaning: str
+
+
+BOOKS: dict[str, Book] = {
+    "dollar_bill": Book(
+        "Dollar bill",
+        "morocco",
+        "MAD",
+        {"USD": -1.0},
+        "A Moroccan company has to pay in dollars. It loses when the dollar rises against the "
+        "dirham.",
+    ),
+    "oil_bill": Book(
+        "Oil bill",
+        "morocco",
+        "MAD",
+        {"BRENT": -1.0},
+        "A Moroccan company has to buy Brent oil. It loses when the price rises in dirhams.",
+    ),
+    "maroc_telecom": Book(
+        "Maroc Telecom",
+        "morocco",
+        "MAD",
+        {"IAM": 1.0},
+        "An investor holds Maroc Telecom shares, dividends included. Prices come from the Paris "
+        "listing, which trades very little today.",
+    ),
+    "us_equity": Book(
+        "US equity (reference)",
+        "us",
+        "USD",
+        {"SPY": 1.0},
+        "An investor holds the S&P 500. The best-studied market, as a point of comparison.",
+    ),
 }
 
-DEFAULT_CACHE = Path("data/prices.parquet")
+CACHE = Path("data")
+MAX_GAP = 6  # the longest hole in the official Brent series, in March 2005
+MAX_MOVE = {"BRENT": 0.60}  # spot Brent really moved by 47% and 51% on 21 and 22 April 2020
+DEFAULT_MAX_MOVE = 0.35
 
 
-def _fetch_adjusted_close(ticker: str, end: pd.Timestamp) -> pd.Series:
-    """Daily closes adjusted for splits and dividends from Yahoo's public chart endpoint."""
-    query = urlencode(
-        {
-            "period1": int(pd.Timestamp(START, tz="UTC").timestamp()),
-            "period2": int(end.tz_localize("UTC").timestamp()),
-            "interval": "1d",
-        }
-    )
-    url = f"https://query1.finance.yahoo.com/v8/finance/chart/{quote(ticker)}?{query}"
-    request = Request(url, headers={"User-Agent": "Mozilla/5.0"})
-    for attempt in range(3):
-        try:
-            with urlopen(request, timeout=15) as response:
-                result = json.load(response)["chart"]["result"][0]
-            break
-        except (URLError, TimeoutError):
-            if attempt == 2:
-                raise
-            time.sleep(2**attempt)
-    # Timestamps mark the session open in UTC; shift to exchange time before taking the date.
-    offset = result["meta"]["gmtoffset"]
-    dates = pd.to_datetime(np.array(result["timestamp"]) + offset, unit="s").normalize()
-    close = pd.Series(result["indicators"]["adjclose"][0]["adjclose"], index=dates, dtype=float)
-    return close.rename(ticker)
+def build_morocco(
+    rates: pd.DataFrame,
+    brent: pd.Series,
+    share: pd.Series,
+    dividends: pd.Series,
+    vix: pd.Series,
+) -> pd.DataFrame:
+    """Everything in dirhams, on the days with an official dirham rate.
 
-
-def download_prices(end: str | None = None, cache: Path = DEFAULT_CACHE) -> pd.DataFrame:
-    """Download every asset plus the VIX, validate and cache them. ``end`` is exclusive.
-
-    ``end`` defaults to today, so a session still in progress is never included.
+    Other markets close on different holidays. Their last price is carried *forward*, so no future
+    value is ever used. The table stops on the last day that every source covers.
     """
-    stop = pd.Timestamp(end) if end else pd.Timestamp.now("America/New_York").tz_localize(None)
-    stop = stop.normalize()
-    with ThreadPoolExecutor(max_workers=3) as pool:
-        columns = list(pool.map(lambda t: _fetch_adjusted_close(t, stop), [*ASSETS, VIX]))
-    prices = clean_prices(pd.concat(columns, axis=1).rename_axis("date"))
-    cache.parent.mkdir(parents=True, exist_ok=True)
-    prices.to_parquet(cache)
-    return prices
+    last = min(s.index[-1] for s in (rates, brent, share, vix))
+    days = rates.loc[share.index[0] : last].index
+
+    def on_days(s: pd.Series) -> pd.Series:
+        return s.reindex(days.union(s.index)).ffill(limit=MAX_GAP).reindex(days)
+
+    euro, dollar = rates["EUR"].loc[days], rates["USD"].loc[days]
+    price = on_days(share)
+    dividends = dividends.loc[days[0] : days[-1]]
+    if not dividends.index.isin(days).all():
+        raise ValueError("a dividend falls on a day without a dirham rate")
+    paid = dividends.reindex(days).fillna(0.0)
+    # The source gives dividends in euros, except one (May 2008) left in dirhams.
+    paid = paid.where(paid < 0.25 * price, paid / euro)
+    growth = (price + paid) / price.shift(1) * euro / euro.shift(1)
+    first = price.iloc[0] * euro.iloc[0]
+    return pd.DataFrame(
+        {
+            "USD": dollar,
+            "BRENT": on_days(brent) * dollar,
+            "IAM": first * growth.fillna(1.0).cumprod(),
+            VIX: on_days(vix),
+        }
+    ).rename_axis("date")
 
 
 def clean_prices(prices: pd.DataFrame) -> pd.DataFrame:
-    """Keep exchange trading days and refuse data with holes, duplicates or bad ticks.
+    """Keep trading days and refuse data with holes, duplicates or bad ticks.
 
-    The VIX may be missing on a few days when the ETFs trade; it is carried *forward* only, so no
+    The VIX may be missing on a few days when the assets trade; it is carried *forward* only, so no
     future value is ever used.
     """
     prices = prices.sort_index()
@@ -109,17 +144,54 @@ def clean_prices(prices: pd.DataFrame) -> pd.DataFrame:
     if (prices <= 0).any().any():
         raise ValueError("non-positive prices")
     jumps = prices[assets].pct_change().abs().max()
-    if (jumps > 0.35).any():
-        raise ValueError(
-            f"implausible one-day moves, check splits: {jumps[jumps > 0.35].to_dict()}"
-        )
+    limits = pd.Series({a: MAX_MOVE.get(a, DEFAULT_MAX_MOVE) for a in assets})
+    if (jumps > limits).any():
+        raise ValueError(f"implausible one-day moves: {jumps[jumps > limits].to_dict()}")
     return prices
 
 
-def load_prices(cache: Path = DEFAULT_CACHE) -> pd.DataFrame:
-    if not cache.exists():
-        raise FileNotFoundError(f"{cache} not found. Run `tailrisk data` first.")
-    return pd.read_parquet(cache)
+def _download_morocco(stop: pd.Timestamp) -> pd.DataFrame:
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        rates = pool.submit(dirham_rates, MOROCCO_START, stop)
+        brent = pool.submit(brent_spot, MOROCCO_START, stop)
+        telecom = pool.submit(yahoo, "IAM.PA", MOROCCO_START, stop)
+        vix = pool.submit(yahoo, VIX, MOROCCO_START, stop)
+    share, dividends = telecom.result()
+    return build_morocco(
+        rates.result(),
+        brent.result(),
+        share["close"].dropna(),
+        dividends,
+        vix.result()[0]["close"].dropna(),
+    )
+
+
+def _download_us(stop: pd.Timestamp) -> pd.DataFrame:
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        frames = pool.map(lambda t: yahoo(t, US_START, stop)[0]["adjusted"], [*US_ASSETS, VIX])
+        return pd.concat(dict(zip([*US_ASSETS, VIX], frames, strict=True)), axis=1)
+
+
+def download_markets(end: str | None = None, cache: Path = CACHE) -> dict[str, pd.DataFrame]:
+    """Download, validate and cache both markets. ``end`` is exclusive.
+
+    ``end`` defaults to today, so a session still in progress is never included.
+    """
+    stop = pd.Timestamp(end) if end else pd.Timestamp.now("America/New_York").tz_localize(None)
+    stop = stop.normalize()
+    cache.mkdir(parents=True, exist_ok=True)
+    markets = {}
+    for name, download in (("morocco", _download_morocco), ("us", _download_us)):
+        markets[name] = clean_prices(download(stop)).rename_axis("date")
+        markets[name].to_parquet(cache / f"{name}.parquet")
+    return markets
+
+
+def load_markets(cache: Path = CACHE) -> dict[str, pd.DataFrame]:
+    paths = {name: cache / f"{name}.parquet" for name in ("morocco", "us")}
+    if not all(p.exists() for p in paths.values()):
+        raise SystemExit(f"no prices in {cache.as_posix()}/. Run `tailrisk data` first.")
+    return {name: pd.read_parquet(p) for name, p in paths.items()}
 
 
 def asset_returns(prices: pd.DataFrame) -> pd.DataFrame:
@@ -127,12 +199,12 @@ def asset_returns(prices: pd.DataFrame) -> pd.DataFrame:
     return prices[[c for c in prices.columns if c != VIX]].pct_change().iloc[1:]
 
 
-def portfolio_returns(returns: pd.DataFrame, weights: dict[str, float]) -> pd.Series:
-    """Return of a portfolio rebalanced daily to fixed weights."""
+def portfolio_returns(returns: pd.DataFrame, weights: Mapping[str, float]) -> pd.Series:
+    """Daily gain as a share of the position, with fixed weights. Negative weights are bills."""
     unknown = set(weights) - set(returns.columns)
     if unknown:
         raise ValueError(f"unknown assets {sorted(unknown)}; choose from {list(returns.columns)}")
-    w = pd.Series(weights, dtype=float)
-    if not np.isclose(w.sum(), 1.0):
-        raise ValueError(f"weights must sum to 1, got {w.sum():.4f}")
+    w = pd.Series(dict(weights), dtype=float)
+    if not np.isclose(w.abs().sum(), 1.0):
+        raise ValueError(f"weights must sum to 1 (ignoring signs), got {w.abs().sum():.4f}")
     return returns[w.index] @ w

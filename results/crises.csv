@@ -1,121 +1,161 @@
 portfolio,crisis,model,days,breaches,expected
-equity,Global financial crisis,hist_sim,397,21,3.97
-equity,"Euro crisis, US downgrade",hist_sim,127,5,1.27
-equity,COVID-19 crash,hist_sim,104,11,1.04
-equity,Inflation and rate shock,hist_sim,251,8,2.51
-equity,Tariff shock,hist_sim,83,5,0.83
-equity,Global financial crisis,ewma,397,6,3.97
-equity,"Euro crisis, US downgrade",ewma,127,3,1.27
-equity,COVID-19 crash,ewma,104,7,1.04
-equity,Inflation and rate shock,ewma,251,3,2.51
-equity,Tariff shock,ewma,83,3,0.83
-equity,Global financial crisis,garch_n,397,12,3.97
-equity,"Euro crisis, US downgrade",garch_n,127,3,1.27
-equity,COVID-19 crash,garch_n,104,4,1.04
-equity,Inflation and rate shock,garch_n,251,6,2.51
-equity,Tariff shock,garch_n,83,2,0.83
-equity,Global financial crisis,gjr_t,397,7,3.97
-equity,"Euro crisis, US downgrade",gjr_t,127,2,1.27
-equity,COVID-19 crash,gjr_t,104,3,1.04
-equity,Inflation and rate shock,gjr_t,251,3,2.51
-equity,Tariff shock,gjr_t,83,1,0.83
-equity,Global financial crisis,gjr_fhs,397,7,3.97
-equity,"Euro crisis, US downgrade",gjr_fhs,127,1,1.27
-equity,COVID-19 crash,gjr_fhs,104,2,1.04
-equity,Inflation and rate shock,gjr_fhs,251,2,2.51
-equity,Tariff shock,gjr_fhs,83,1,0.83
-equity,Global financial crisis,gjr_evt,397,3,3.97
-equity,"Euro crisis, US downgrade",gjr_evt,127,1,1.27
-equity,COVID-19 crash,gjr_evt,104,2,1.04
-equity,Inflation and rate shock,gjr_evt,251,2,2.51
-equity,Tariff shock,gjr_evt,83,1,0.83
-equity,Global financial crisis,lgbm_fhs,397,4,3.97
-equity,"Euro crisis, US downgrade",lgbm_fhs,127,3,1.27
-equity,COVID-19 crash,lgbm_fhs,104,3,1.04
-equity,Inflation and rate shock,lgbm_fhs,251,2,2.51
-equity,Tariff shock,lgbm_fhs,83,1,0.83
-equity,Global financial crisis,ensemble,397,6,3.97
-equity,"Euro crisis, US downgrade",ensemble,127,2,1.27
-equity,COVID-19 crash,ensemble,104,2,1.04
-equity,Inflation and rate shock,ensemble,251,3,2.51
-equity,Tariff shock,ensemble,83,1,0.83
-balanced,Global financial crisis,hist_sim,397,21,3.97
-balanced,"Euro crisis, US downgrade",hist_sim,127,5,1.27
-balanced,COVID-19 crash,hist_sim,104,11,1.04
-balanced,Inflation and rate shock,hist_sim,251,8,2.51
-balanced,Tariff shock,hist_sim,83,5,0.83
-balanced,Global financial crisis,ewma,397,8,3.97
-balanced,"Euro crisis, US downgrade",ewma,127,3,1.27
-balanced,COVID-19 crash,ewma,104,6,1.04
-balanced,Inflation and rate shock,ewma,251,7,2.51
-balanced,Tariff shock,ewma,83,2,0.83
-balanced,Global financial crisis,garch_n,397,10,3.97
-balanced,"Euro crisis, US downgrade",garch_n,127,4,1.27
-balanced,COVID-19 crash,garch_n,104,4,1.04
-balanced,Inflation and rate shock,garch_n,251,5,2.51
-balanced,Tariff shock,garch_n,83,2,0.83
-balanced,Global financial crisis,gjr_t,397,7,3.97
-balanced,"Euro crisis, US downgrade",gjr_t,127,4,1.27
-balanced,COVID-19 crash,gjr_t,104,3,1.04
-balanced,Inflation and rate shock,gjr_t,251,3,2.51
-balanced,Tariff shock,gjr_t,83,3,0.83
-balanced,Global financial crisis,gjr_fhs,397,5,3.97
-balanced,"Euro crisis, US downgrade",gjr_fhs,127,3,1.27
-balanced,COVID-19 crash,gjr_fhs,104,3,1.04
-balanced,Inflation and rate shock,gjr_fhs,251,2,2.51
-balanced,Tariff shock,gjr_fhs,83,1,0.83
-balanced,Global financial crisis,gjr_evt,397,2,3.97
-balanced,"Euro crisis, US downgrade",gjr_evt,127,3,1.27
-balanced,COVID-19 crash,gjr_evt,104,3,1.04
-balanced,Inflation and rate shock,gjr_evt,251,2,2.51
-balanced,Tariff shock,gjr_evt,83,1,0.83
-balanced,Global financial crisis,lgbm_fhs,397,2,3.97
-balanced,"Euro crisis, US downgrade",lgbm_fhs,127,4,1.27
-balanced,COVID-19 crash,lgbm_fhs,104,2,1.04
-balanced,Inflation and rate shock,lgbm_fhs,251,3,2.51
-balanced,Tariff shock,lgbm_fhs,83,2,0.83
-balanced,Global financial crisis,ensemble,397,3,3.97
-balanced,"Euro crisis, US downgrade",ensemble,127,4,1.27
-balanced,COVID-19 crash,ensemble,104,3,1.04
-balanced,Inflation and rate shock,ensemble,251,2,2.51
-balanced,Tariff shock,ensemble,83,2,0.83
-multi_asset,Global financial crisis,hist_sim,397,18,3.97
-multi_asset,"Euro crisis, US downgrade",hist_sim,127,5,1.27
-multi_asset,COVID-19 crash,hist_sim,104,10,1.04
-multi_asset,Inflation and rate shock,hist_sim,251,5,2.51
-multi_asset,Tariff shock,hist_sim,83,4,0.83
-multi_asset,Global financial crisis,ewma,397,6,3.97
-multi_asset,"Euro crisis, US downgrade",ewma,127,4,1.27
-multi_asset,COVID-19 crash,ewma,104,8,1.04
-multi_asset,Inflation and rate shock,ewma,251,6,2.51
-multi_asset,Tariff shock,ewma,83,2,0.83
-multi_asset,Global financial crisis,garch_n,397,10,3.97
-multi_asset,"Euro crisis, US downgrade",garch_n,127,4,1.27
-multi_asset,COVID-19 crash,garch_n,104,5,1.04
-multi_asset,Inflation and rate shock,garch_n,251,6,2.51
-multi_asset,Tariff shock,garch_n,83,2,0.83
-multi_asset,Global financial crisis,gjr_t,397,6,3.97
-multi_asset,"Euro crisis, US downgrade",gjr_t,127,3,1.27
-multi_asset,COVID-19 crash,gjr_t,104,5,1.04
-multi_asset,Inflation and rate shock,gjr_t,251,5,2.51
-multi_asset,Tariff shock,gjr_t,83,2,0.83
-multi_asset,Global financial crisis,gjr_fhs,397,6,3.97
-multi_asset,"Euro crisis, US downgrade",gjr_fhs,127,3,1.27
-multi_asset,COVID-19 crash,gjr_fhs,104,3,1.04
-multi_asset,Inflation and rate shock,gjr_fhs,251,3,2.51
-multi_asset,Tariff shock,gjr_fhs,83,2,0.83
-multi_asset,Global financial crisis,gjr_evt,397,3,3.97
-multi_asset,"Euro crisis, US downgrade",gjr_evt,127,3,1.27
-multi_asset,COVID-19 crash,gjr_evt,104,3,1.04
-multi_asset,Inflation and rate shock,gjr_evt,251,4,2.51
-multi_asset,Tariff shock,gjr_evt,83,2,0.83
-multi_asset,Global financial crisis,lgbm_fhs,397,2,3.97
-multi_asset,"Euro crisis, US downgrade",lgbm_fhs,127,3,1.27
-multi_asset,COVID-19 crash,lgbm_fhs,104,3,1.04
-multi_asset,Inflation and rate shock,lgbm_fhs,251,3,2.51
-multi_asset,Tariff shock,lgbm_fhs,83,2,0.83
-multi_asset,Global financial crisis,ensemble,397,3,3.97
-multi_asset,"Euro crisis, US downgrade",ensemble,127,3,1.27
-multi_asset,COVID-19 crash,ensemble,104,4,1.04
-multi_asset,Inflation and rate shock,ensemble,251,3,2.51
-multi_asset,Tariff shock,ensemble,83,2,0.83
+dollar_bill,Global financial crisis,hist_sim,400,20,4
+dollar_bill,"Euro crisis, US downgrade",hist_sim,130,1,1.3
+dollar_bill,COVID-19 crash,hist_sim,104,6,1.04
+dollar_bill,Inflation and rate shock,hist_sim,257,12,2.57
+dollar_bill,Tariff shock,hist_sim,83,1,0.83
+dollar_bill,Global financial crisis,ewma,400,11,4
+dollar_bill,"Euro crisis, US downgrade",ewma,130,5,1.3
+dollar_bill,COVID-19 crash,ewma,104,3,1.04
+dollar_bill,Inflation and rate shock,ewma,257,8,2.57
+dollar_bill,Tariff shock,ewma,83,0,0.83
+dollar_bill,Global financial crisis,garch_n,400,12,4
+dollar_bill,"Euro crisis, US downgrade",garch_n,130,5,1.3
+dollar_bill,COVID-19 crash,garch_n,104,4,1.04
+dollar_bill,Inflation and rate shock,garch_n,257,8,2.57
+dollar_bill,Tariff shock,garch_n,83,0,0.83
+dollar_bill,Global financial crisis,gjr_t,400,11,4
+dollar_bill,"Euro crisis, US downgrade",gjr_t,130,2,1.3
+dollar_bill,COVID-19 crash,gjr_t,104,4,1.04
+dollar_bill,Inflation and rate shock,gjr_t,257,6,2.57
+dollar_bill,Tariff shock,gjr_t,83,0,0.83
+dollar_bill,Global financial crisis,gjr_fhs,400,11,4
+dollar_bill,"Euro crisis, US downgrade",gjr_fhs,130,2,1.3
+dollar_bill,COVID-19 crash,gjr_fhs,104,3,1.04
+dollar_bill,Inflation and rate shock,gjr_fhs,257,4,2.57
+dollar_bill,Tariff shock,gjr_fhs,83,0,0.83
+dollar_bill,Global financial crisis,gjr_evt,400,11,4
+dollar_bill,"Euro crisis, US downgrade",gjr_evt,130,2,1.3
+dollar_bill,COVID-19 crash,gjr_evt,104,3,1.04
+dollar_bill,Inflation and rate shock,gjr_evt,257,4,2.57
+dollar_bill,Tariff shock,gjr_evt,83,0,0.83
+dollar_bill,Global financial crisis,lgbm_fhs,400,8,4
+dollar_bill,"Euro crisis, US downgrade",lgbm_fhs,130,2,1.3
+dollar_bill,COVID-19 crash,lgbm_fhs,104,2,1.04
+dollar_bill,Inflation and rate shock,lgbm_fhs,257,3,2.57
+dollar_bill,Tariff shock,lgbm_fhs,83,0,0.83
+dollar_bill,Global financial crisis,ensemble,400,11,4
+dollar_bill,"Euro crisis, US downgrade",ensemble,130,2,1.3
+dollar_bill,COVID-19 crash,ensemble,104,3,1.04
+dollar_bill,Inflation and rate shock,ensemble,257,3,2.57
+dollar_bill,Tariff shock,ensemble,83,0,0.83
+oil_bill,Global financial crisis,hist_sim,400,15,4
+oil_bill,"Euro crisis, US downgrade",hist_sim,130,1,1.3
+oil_bill,COVID-19 crash,hist_sim,104,9,1.04
+oil_bill,Inflation and rate shock,hist_sim,257,0,2.57
+oil_bill,Tariff shock,hist_sim,83,3,0.83
+oil_bill,Global financial crisis,ewma,400,8,4
+oil_bill,"Euro crisis, US downgrade",ewma,130,2,1.3
+oil_bill,COVID-19 crash,ewma,104,2,1.04
+oil_bill,Inflation and rate shock,ewma,257,5,2.57
+oil_bill,Tariff shock,ewma,83,2,0.83
+oil_bill,Global financial crisis,garch_n,400,10,4
+oil_bill,"Euro crisis, US downgrade",garch_n,130,1,1.3
+oil_bill,COVID-19 crash,garch_n,104,2,1.04
+oil_bill,Inflation and rate shock,garch_n,257,4,2.57
+oil_bill,Tariff shock,garch_n,83,2,0.83
+oil_bill,Global financial crisis,gjr_t,400,6,4
+oil_bill,"Euro crisis, US downgrade",gjr_t,130,0,1.3
+oil_bill,COVID-19 crash,gjr_t,104,2,1.04
+oil_bill,Inflation and rate shock,gjr_t,257,2,2.57
+oil_bill,Tariff shock,gjr_t,83,1,0.83
+oil_bill,Global financial crisis,gjr_fhs,400,5,4
+oil_bill,"Euro crisis, US downgrade",gjr_fhs,130,0,1.3
+oil_bill,COVID-19 crash,gjr_fhs,104,2,1.04
+oil_bill,Inflation and rate shock,gjr_fhs,257,4,2.57
+oil_bill,Tariff shock,gjr_fhs,83,2,0.83
+oil_bill,Global financial crisis,gjr_evt,400,6,4
+oil_bill,"Euro crisis, US downgrade",gjr_evt,130,0,1.3
+oil_bill,COVID-19 crash,gjr_evt,104,2,1.04
+oil_bill,Inflation and rate shock,gjr_evt,257,4,2.57
+oil_bill,Tariff shock,gjr_evt,83,1,0.83
+oil_bill,Global financial crisis,lgbm_fhs,400,5,4
+oil_bill,"Euro crisis, US downgrade",lgbm_fhs,130,0,1.3
+oil_bill,COVID-19 crash,lgbm_fhs,104,2,1.04
+oil_bill,Inflation and rate shock,lgbm_fhs,257,4,2.57
+oil_bill,Tariff shock,lgbm_fhs,83,2,0.83
+oil_bill,Global financial crisis,ensemble,400,5,4
+oil_bill,"Euro crisis, US downgrade",ensemble,130,0,1.3
+oil_bill,COVID-19 crash,ensemble,104,2,1.04
+oil_bill,Inflation and rate shock,ensemble,257,2,2.57
+oil_bill,Tariff shock,ensemble,83,1,0.83
+maroc_telecom,Global financial crisis,hist_sim,400,7,4
+maroc_telecom,"Euro crisis, US downgrade",hist_sim,130,2,1.3
+maroc_telecom,COVID-19 crash,hist_sim,104,5,1.04
+maroc_telecom,Inflation and rate shock,hist_sim,257,14,2.57
+maroc_telecom,Tariff shock,hist_sim,83,2,0.83
+maroc_telecom,Global financial crisis,ewma,400,8,4
+maroc_telecom,"Euro crisis, US downgrade",ewma,130,1,1.3
+maroc_telecom,COVID-19 crash,ewma,104,3,1.04
+maroc_telecom,Inflation and rate shock,ewma,257,4,2.57
+maroc_telecom,Tariff shock,ewma,83,3,0.83
+maroc_telecom,Global financial crisis,garch_n,400,6,4
+maroc_telecom,"Euro crisis, US downgrade",garch_n,130,1,1.3
+maroc_telecom,COVID-19 crash,garch_n,104,3,1.04
+maroc_telecom,Inflation and rate shock,garch_n,257,6,2.57
+maroc_telecom,Tariff shock,garch_n,83,2,0.83
+maroc_telecom,Global financial crisis,gjr_t,400,3,4
+maroc_telecom,"Euro crisis, US downgrade",gjr_t,130,0,1.3
+maroc_telecom,COVID-19 crash,gjr_t,104,3,1.04
+maroc_telecom,Inflation and rate shock,gjr_t,257,1,2.57
+maroc_telecom,Tariff shock,gjr_t,83,0,0.83
+maroc_telecom,Global financial crisis,gjr_fhs,400,7,4
+maroc_telecom,"Euro crisis, US downgrade",gjr_fhs,130,1,1.3
+maroc_telecom,COVID-19 crash,gjr_fhs,104,3,1.04
+maroc_telecom,Inflation and rate shock,gjr_fhs,257,3,2.57
+maroc_telecom,Tariff shock,gjr_fhs,83,1,0.83
+maroc_telecom,Global financial crisis,gjr_evt,400,7,4
+maroc_telecom,"Euro crisis, US downgrade",gjr_evt,130,1,1.3
+maroc_telecom,COVID-19 crash,gjr_evt,104,3,1.04
+maroc_telecom,Inflation and rate shock,gjr_evt,257,2,2.57
+maroc_telecom,Tariff shock,gjr_evt,83,1,0.83
+maroc_telecom,Global financial crisis,lgbm_fhs,400,12,4
+maroc_telecom,"Euro crisis, US downgrade",lgbm_fhs,130,1,1.3
+maroc_telecom,COVID-19 crash,lgbm_fhs,104,2,1.04
+maroc_telecom,Inflation and rate shock,lgbm_fhs,257,3,2.57
+maroc_telecom,Tariff shock,lgbm_fhs,83,1,0.83
+maroc_telecom,Global financial crisis,ensemble,400,5,4
+maroc_telecom,"Euro crisis, US downgrade",ensemble,130,1,1.3
+maroc_telecom,COVID-19 crash,ensemble,104,3,1.04
+maroc_telecom,Inflation and rate shock,ensemble,257,2,2.57
+maroc_telecom,Tariff shock,ensemble,83,1,0.83
+us_equity,Global financial crisis,hist_sim,397,21,3.97
+us_equity,"Euro crisis, US downgrade",hist_sim,127,5,1.27
+us_equity,COVID-19 crash,hist_sim,104,11,1.04
+us_equity,Inflation and rate shock,hist_sim,251,8,2.51
+us_equity,Tariff shock,hist_sim,83,5,0.83
+us_equity,Global financial crisis,ewma,397,6,3.97
+us_equity,"Euro crisis, US downgrade",ewma,127,3,1.27
+us_equity,COVID-19 crash,ewma,104,7,1.04
+us_equity,Inflation and rate shock,ewma,251,3,2.51
+us_equity,Tariff shock,ewma,83,3,0.83
+us_equity,Global financial crisis,garch_n,397,12,3.97
+us_equity,"Euro crisis, US downgrade",garch_n,127,3,1.27
+us_equity,COVID-19 crash,garch_n,104,4,1.04
+us_equity,Inflation and rate shock,garch_n,251,6,2.51
+us_equity,Tariff shock,garch_n,83,2,0.83
+us_equity,Global financial crisis,gjr_t,397,7,3.97
+us_equity,"Euro crisis, US downgrade",gjr_t,127,2,1.27
+us_equity,COVID-19 crash,gjr_t,104,3,1.04
+us_equity,Inflation and rate shock,gjr_t,251,3,2.51
+us_equity,Tariff shock,gjr_t,83,1,0.83
+us_equity,Global financial crisis,gjr_fhs,397,7,3.97
+us_equity,"Euro crisis, US downgrade",gjr_fhs,127,1,1.27
+us_equity,COVID-19 crash,gjr_fhs,104,2,1.04
+us_equity,Inflation and rate shock,gjr_fhs,251,2,2.51
+us_equity,Tariff shock,gjr_fhs,83,1,0.83
+us_equity,Global financial crisis,gjr_evt,397,3,3.97
+us_equity,"Euro crisis, US downgrade",gjr_evt,127,1,1.27
+us_equity,COVID-19 crash,gjr_evt,104,2,1.04
+us_equity,Inflation and rate shock,gjr_evt,251,2,2.51
+us_equity,Tariff shock,gjr_evt,83,1,0.83
+us_equity,Global financial crisis,lgbm_fhs,397,4,3.97
+us_equity,"Euro crisis, US downgrade",lgbm_fhs,127,3,1.27
+us_equity,COVID-19 crash,lgbm_fhs,104,3,1.04
+us_equity,Inflation and rate shock,lgbm_fhs,251,2,2.51
+us_equity,Tariff shock,lgbm_fhs,83,1,0.83
+us_equity,Global financial crisis,ensemble,397,6,3.97
+us_equity,"Euro crisis, US downgrade",ensemble,127,2,1.27
+us_equity,COVID-19 crash,ensemble,104,2,1.04
+us_equity,Inflation and rate shock,ensemble,251,3,2.51
+us_equity,Tariff shock,ensemble,83,1,0.83

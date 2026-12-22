@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>TailRisk: which risk model can you trust?</title>
-<meta name="description" content="Eight Value-at-Risk models tested on 19 years of real markets.">
+<title>TailRisk: which risk model can a Moroccan company trust?</title>
+<meta name="description" content="Eight Value-at-Risk models tested on 19 years of Moroccan market risks: the dollar, oil and Maroc Telecom, in dirhams.">
 <style>
 :root {
   color-scheme: light;
@@ -72,22 +72,23 @@ footer { margin-top: 28px; }
 <body>
 <main>
 <header>
-  <h1>Which risk model can you trust?</h1>
-  <p class="lede">A 99% Value-at-Risk limit should be broken on 1 day in 100. Eight models set that
-  limit every day from <span id="span"></span>, using only what was known the evening before.
-  Pick a portfolio, a model and a crisis to see who kept the promise.</p>
+  <h1>Which risk model can a Moroccan company trust?</h1>
+  <p class="lede">The dollar, oil and shares can each cost a Moroccan company dearly in one day. Eight
+  models set a daily loss limit in dirhams from <span id="span"></span>, using only what was known the
+  evening before. A 99% limit should be broken on 1 day in 100. Pick a risk, a model and a crisis to
+  see who kept the promise.</p>
 </header>
 
 <div class="filters">
+  <label>Risk <select id="portfolio"></select></label>
   <label>Period <select id="period"></select></label>
-  <label>Portfolio <select id="portfolio"></select></label>
   <label>Model <select id="model"></select></label>
 </div>
 
 <div class="tiles" id="tiles"></div>
 
 <section class="card">
-  <h2>Daily returns against the loss limit</h2>
+  <h2>Daily gains and losses against the limit</h2>
   <p class="note" id="mix"></p>
   <div class="legend" id="legend1"></div>
   <div class="plot" id="returns"></div>
@@ -111,12 +112,13 @@ footer { margin-top: 28px; }
   <div class="scroll"><table id="scorecard"></table></div>
   <p class="note" style="margin-top:12px">Breach count: Kupiec test. Clustering: Christoffersen
   independence test. Shortfall size: McNeil-Frey test at 97.5%. "Fails" means p below 0.05. Capital
-  follows the Basel 2.5 VaR formula, as a share of portfolio value. "Best set" is the 90% model
+  follows the Basel 2.5 VaR formula, as a share of the position. "Best set" is the 90% model
   confidence set on the joint VaR-ES loss.</p>
 </section>
 
 <footer class="note">
-  Educational research, not investment advice. Prices: Yahoo Finance.
+  Educational research, not investment advice. Dirham rates: Bank of Italy. Brent: US Energy
+  Information Administration, through FRED. Shares and VIX: Yahoo Finance.
   <a href="https://github.com/KHALIDKARROUM/TailRisk">Code and method on GitHub</a>
 </footer>
 </main>
@@ -145,12 +147,12 @@ function svg(tag, attrs, text) {
 }
 
 const FULL = "Full period";
-const periods = { [FULL]: [D.dates[0], D.dates.at(-1)], ...D.periods };
-for (const name of Object.keys(periods)) $("period").append(new Option(name, name));
+let dates = Object.values(D.portfolios)[0].dates;  // each market has its own trading days
+for (const name of [FULL, ...Object.keys(D.periods)]) $("period").append(new Option(name, name));
 for (const [id, p] of Object.entries(D.portfolios)) $("portfolio").append(new Option(p.label, id));
 for (const [id, label] of Object.entries(D.models)) $("model").append(new Option(label, id));
 $("model").value = "ensemble";
-$("span").textContent = `${D.dates[0].slice(0, 4)} to ${D.dates.at(-1).slice(0, 4)}`;
+$("span").textContent = `${dates[0].slice(0, 4)} to ${dates.at(-1).slice(0, 4)}`;
 
 /* One time-series chart: hairline grid, optional reference lines, crosshair tooltip. */
 function chart(host, { from, to, min, max, ticks, format, bars, lines, dots, refs, label, rows }) {
@@ -168,11 +170,11 @@ function chart(host, { from, to, min, max, ticks, format, bars, lines, dots, ref
   // Year or month ticks, thinned until they fit.
   const unit = n > 700 ? 4 : 7, marks = [];
   for (let i = from + 1; i <= to; i++) {
-    if (D.dates[i].slice(0, unit) !== D.dates[i - 1].slice(0, unit)) marks.push(i);
+    if (dates[i].slice(0, unit) !== dates[i - 1].slice(0, unit)) marks.push(i);
   }
   const step = Math.ceil((marks.length * 62) / (W - m.l - m.r));
   marks.filter((_, k) => k % step === 0).forEach((i) => {
-    const text = unit === 4 ? D.dates[i].slice(0, 4) : new Date(D.dates[i] + "T00:00Z")
+    const text = unit === 4 ? dates[i].slice(0, 4) : new Date(dates[i] + "T00:00Z")
       .toLocaleDateString("en-GB", { month: "short", year: "2-digit", timeZone: "UTC" });
     if (x(i) < W - 24) root.append(svg("text", { x: x(i), y: H - 6, "text-anchor": "middle" }, text));
   });
@@ -213,7 +215,7 @@ function chart(host, { from, to, min, max, ticks, format, bars, lines, dots, ref
     at = Math.min(to, Math.max(from, i));
     cross.setAttribute("x1", x(at)); cross.setAttribute("x2", x(at));
     cross.setAttribute("visibility", "visible");
-    tip.replaceChildren(el("div", {}, longDate(D.dates[at])), ...rows(at).map(([value, name, color]) =>
+    tip.replaceChildren(el("div", {}, longDate(dates[at])), ...rows(at).map(([value, name, color]) =>
       el("div", {}, el("span", { class: "key", style: `border-color:${color}` }), el("b", {}, value), name)));
     tip.hidden = false;
     const px = (x(at) / W) * host.clientWidth, w = tip.offsetWidth;
@@ -254,9 +256,10 @@ const verdict = (p) => el("span", { class: "verdict", title: `p = ${p.toFixed(3)
 function render() {
   const P = D.portfolios[$("portfolio").value], id = $("model").value;
   const M = P.models[id], HS = P.models.hist_sim, isHS = id === "hist_sim";
-  const [first, last] = periods[$("period").value];
-  const from = D.dates.findIndex((d) => d >= first);
-  const to = D.dates.findLastIndex((d) => d <= last);
+  dates = P.dates;
+  const [first, last] = D.periods[$("period").value] || [dates[0], dates.at(-1)];
+  const from = dates.findIndex((d) => d >= first);
+  const to = dates.findLastIndex((d) => d <= last);
   const n = to - from + 1;
   const inside = (i) => i >= from && i <= to;
   const hits = M.hits.filter(inside), hsHits = HS.hits.filter(inside).length;
@@ -268,13 +271,13 @@ function render() {
   $("tiles").replaceChildren(
     tile("Limit breaches", String(hits.length), `${(n / 100).toFixed(1)} expected in ${n.toLocaleString("en")} days`),
     tile("Same period, historical simulation", String(hsHits), "The common bank default"),
-    tile("Average loss limit", pct(mean(M.var), 2), isHS ? "Of portfolio value" : `${pct(mean(HS.var), 2)} for historical simulation`),
-    tile("Worst day", pct(-P.loss[worst] / 1e4), `${longDate(D.dates[worst])}, limit was ${pct(M.var[worst] / 1e4)}`));
+    tile("Average loss limit", pct(mean(M.var), 2), isHS ? "Of the position" : `${pct(mean(HS.var), 2)} for historical simulation`),
+    tile("Worst day", pct(-P.loss[worst] / 1e4), `${longDate(dates[worst])}, limit was ${pct(M.var[worst] / 1e4)}`));
 
-  $("mix").textContent = Object.entries(P.weights).map(([t, w]) => `${t} ${+(w * 100).toFixed(1)}%`).join(", ");
+  $("mix").textContent = `${P.meaning} Measured in ${P.currency === "MAD" ? "dirhams" : "dollars"}.`;
   const series = [[name, isHS ? "var(--baseline)" : "var(--model)", M]];
   if (!isHS) series.push([hsName, "var(--baseline)", HS]);
-  legend($("legend1"), [...series.map(([s, c]) => [`${s} limit`, c]), ["Daily return", "var(--quiet)"],
+  legend($("legend1"), [...series.map(([s, c]) => [`${s} limit`, c]), ["Daily gain or loss", "var(--quiet)"],
     [`Breach of the ${name} limit`, "", "dot"]]);
 
   let low = 0, high = 0;
@@ -289,14 +292,14 @@ function render() {
     from, to, min, max, ticks, format: (v) => pct(v / 1e4, gap < 100 ? 1 : 0),
     bars: (i) => -P.loss[i], dots: hits,
     lines: [...series].reverse().map(([, color, s]) => ({ color, at: (i) => -s.var[i] })),
-    label: `Daily returns with the 99% loss limits of ${name} and historical simulation`,
-    rows: (i) => [[pct(-P.loss[i] / 1e4, 2), "return", "var(--quiet)"],
+    label: `Daily gains and losses with the 99% loss limits of ${name} and historical simulation`,
+    rows: (i) => [[pct(-P.loss[i] / 1e4, 2), "gain or loss", "var(--quiet)"],
       ...series.map(([s, c, v]) => [pct(-v.var[i] / 1e4, 2), `${s} limit`, c])],
   });
 
   $("breachTitle").textContent = `List the ${hits.length} breach days`;
   table($("breachTable"), ["Date", "Loss", "Limit", "Beyond the limit"], hits.map((i) => [
-    longDate(D.dates[i]), pct(P.loss[i] / 1e4, 2), pct(M.var[i] / 1e4, 2), pct((P.loss[i] - M.var[i]) / 1e4, 2)]));
+    longDate(dates[i]), pct(P.loss[i] / 1e4, 2), pct(M.var[i] / 1e4, 2), pct((P.loss[i] - M.var[i]) / 1e4, 2)]));
 
   legend($("legend2"), series.map(([s, c]) => [s, c]));
   const lag = D.zoneWindow - 1;

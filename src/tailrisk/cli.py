@@ -1,13 +1,21 @@
-"""Portfolio risk forecasts and backtests."""
+"""Risk forecasts and backtests for Moroccan market risks."""
 
 from __future__ import annotations
 
 import argparse
+from collections.abc import Mapping
 from pathlib import Path
 
 import pandas as pd
 
-from tailrisk.data import DEFAULT_CACHE, PORTFOLIOS, download_prices, load_prices
+from tailrisk.data import (
+    BOOKS,
+    CACHE,
+    MOROCCO_ASSETS,
+    US_ASSETS,
+    download_markets,
+    load_markets,
+)
 from tailrisk.models import MODELS
 
 FORECASTS = Path("data/forecasts.parquet")
@@ -20,16 +28,17 @@ def _write(frame: pd.DataFrame, name: str) -> None:
 
 
 def cmd_data(args: argparse.Namespace) -> None:
-    prices = download_prices(end=args.end)
-    print(f"{len(prices):,} days, {prices.index[0]:%Y-%m-%d} to {prices.index[-1]:%Y-%m-%d}")
-    print(f"cached in {DEFAULT_CACHE}")
+    for name, prices in download_markets(end=args.end).items():
+        first, last = prices.index[0], prices.index[-1]
+        print(f"{name:8} {len(prices):,} days, {first:%Y-%m-%d} to {last:%Y-%m-%d}")
+    print(f"cached in {CACHE.as_posix()}/")
 
 
 def cmd_backtest(args: argparse.Namespace) -> None:
     from tailrisk.backtest import run_backtest
     from tailrisk.evaluation import evaluate
 
-    forecasts = run_backtest(load_prices(), n_jobs=args.jobs)
+    forecasts = run_backtest(load_markets(), n_jobs=args.jobs)
     FORECASTS.parent.mkdir(exist_ok=True)
     forecasts.to_parquet(FORECASTS)
     result = evaluate(forecasts)
@@ -52,7 +61,7 @@ def cmd_backtest(args: argparse.Namespace) -> None:
 def cmd_robustness(args: argparse.Namespace) -> None:
     from tailrisk.robustness import run_robustness
 
-    table = run_robustness(load_prices(), pd.read_parquet(FORECASTS), n_jobs=args.jobs)
+    table = run_robustness(load_markets(), pd.read_parquet(FORECASTS), n_jobs=args.jobs)
     _write(table, "robustness.csv")
     print(table.round(3).to_string(index=False))
 
@@ -64,38 +73,48 @@ def cmd_report(args: argparse.Namespace) -> None:
         print(f"wrote {path.as_posix()}")
 
 
-def parse_weights(text: str) -> dict[str, float]:
-    """``balanced`` or ``SPY=0.6,TLT=0.4``."""
-    if text in PORTFOLIOS:
-        return PORTFOLIOS[text]
+def parse_position(text: str) -> tuple[str, str, Mapping[str, float]]:
+    """``oil_bill`` or ``USD=-0.4,BRENT=-0.6`` to (market, currency, weights)."""
+    if text in BOOKS:
+        book = BOOKS[text]
+        return book.market, book.currency, book.weights
     try:
         pairs = [item.split("=") for item in text.split(",")]
-        weights = {ticker.strip().upper(): float(value) for ticker, value in pairs}
+        weights = {asset.strip().upper(): float(value) for asset, value in pairs}
     except ValueError:
         raise SystemExit(
-            f"cannot read weights {text!r}: use SPY=0.6,TLT=0.4 or one of {', '.join(PORTFOLIOS)}"
+            f"cannot read {text!r}: use one of {', '.join(BOOKS)} or USD=-0.4,BRENT=-0.6"
         ) from None
     if len(weights) != len(pairs):
         raise SystemExit("each asset may appear only once")
-    return weights
+    if set(weights) <= set(MOROCCO_ASSETS):
+        return "morocco", "MAD", weights
+    if set(weights) <= set(US_ASSETS):
+        return "us", "USD", weights
+    raise SystemExit(
+        f"use assets from one market only: {', '.join(MOROCCO_ASSETS)} (dirhams) "
+        f"or {', '.join(US_ASSETS)} (dollars)"
+    )
 
 
 def cmd_today(args: argparse.Namespace) -> None:
     from tailrisk.snapshot import take_snapshot
 
+    market, currency, weights = parse_position(args.position)
     try:
-        snap = take_snapshot(load_prices(), parse_weights(args.weights))
+        snap = take_snapshot(load_markets()[market], weights)
     except ValueError as error:
         raise SystemExit(str(error)) from None
     print(f"\nRisk for the next trading day, data to {snap.as_of:%Y-%m-%d}")
-    print(f"Portfolio value {args.value:,.0f}\n")
+    print(f"Position value {args.value:,.0f} {currency}\n")
     table = (snap.forecasts * args.value).rename(index=MODELS)
     table.columns = ["VaR 99%", "VaR 97.5%", "ES 97.5%"]
     print(table.map("{:,.0f}".format).to_string())
-    print("\nWhere the risk comes from")
-    print(snap.contributions.sort_values(ascending=False).map("{:.1%}".format).to_string())
-    print("\nThe same weights in past crises")
-    stress = snap.stress.set_axis(["Total return", "Max drawdown", "Worst day"], axis=1)
+    if len(weights) > 1:
+        print("\nWhere the risk comes from")
+        print(snap.contributions.sort_values(ascending=False).map("{:.1%}".format).to_string())
+    print("\nThe same position in past crises")
+    stress = snap.stress.set_axis(["Total gain", "Worst point", "Worst day"], axis=1)
     print(stress.map("{:.1%}".format).to_string())
 
 
@@ -118,9 +137,14 @@ def main(argv: list[str] | None = None) -> None:
     p = sub.add_parser("report", help="build the charts and the dashboard")
     p.set_defaults(run=cmd_report)
 
-    p = sub.add_parser("today", help="risk of a portfolio for the next trading day")
-    p.add_argument("--weights", default="balanced", help="SPY=0.6,TLT=0.4 or a preset name")
-    p.add_argument("--value", type=float, default=1_000_000, help="portfolio value")
+    p = sub.add_parser("today", help="risk of a position for the next trading day")
+    p.add_argument(
+        "position",
+        nargs="?",
+        default="dollar_bill",
+        help=f"{', '.join(BOOKS)}, or a mix such as USD=-0.4,BRENT=-0.6",
+    )
+    p.add_argument("--value", type=float, default=1_000_000, help="value of the position")
     p.set_defaults(run=cmd_today)
 
     args = parser.parse_args(argv)

@@ -1,12 +1,84 @@
 import numpy as np
+import pandas as pd
 import pytest
 
-from tailrisk.data import PORTFOLIOS, VIX, asset_returns, clean_prices, portfolio_returns
+from tailrisk.data import (
+    BOOKS,
+    VIX,
+    asset_returns,
+    build_morocco,
+    clean_prices,
+    portfolio_returns,
+)
+from tailrisk.sources import parse_rates
 
 
-def test_portfolio_weights_sum_to_one():
-    for weights in PORTFOLIOS.values():
-        assert sum(weights.values()) == pytest.approx(1)
+def test_book_weights_are_fully_invested():
+    for book in BOOKS.values():
+        assert sum(abs(w) for w in book.weights.values()) == pytest.approx(1)
+
+
+def test_a_bill_loses_exactly_what_the_price_gains(prices):
+    r = asset_returns(prices)
+    pd.testing.assert_series_equal(
+        portfolio_returns(r, {"SPY": -1.0}), -r["SPY"], check_names=False
+    )
+
+
+@pytest.fixture
+def raw():
+    """Five days of sources, small enough to check by hand."""
+    days = pd.to_datetime(["2008-05-14", "2008-05-15", "2008-05-16", "2008-05-19", "2008-05-20"])
+    return {
+        "rates": pd.DataFrame({"EUR": [11.0, 11.0, 11.0, 11.0, 11.0], "USD": 7.0}, index=days),
+        "brent": pd.Series([100.0, 110.0, 120.0, 130.0], index=days[[0, 1, 3, 4]]),
+        "share": pd.Series([14.0, 14.0, 14.0, 13.0, 13.0], index=days),
+        "dividends": pd.Series([11.0], index=days[[3]]),  # in dirhams: exactly one euro
+        VIX: pd.Series([17.0] * 5, index=days),
+    }
+
+
+def build(raw):
+    return build_morocco(*(raw[k] for k in ("rates", "brent", "share", "dividends", VIX)))
+
+
+def test_everything_is_converted_to_dirhams(raw):
+    out = build(raw)
+    assert out["USD"].iloc[0] == 7.0
+    assert out["BRENT"].iloc[0] == 700.0
+    assert out["IAM"].iloc[0] == 14.0 * 11.0
+
+
+def test_a_holiday_abroad_repeats_the_last_price_never_the_next(raw):
+    assert build(raw)["BRENT"].iloc[2] == 110.0 * 7.0
+
+
+def test_a_dividend_is_not_a_loss_even_when_the_source_forgets_to_convert_it(raw):
+    # The share falls by one euro on the day it pays one euro.
+    assert build(raw)["IAM"].pct_change().iloc[3] == pytest.approx(0.0)
+
+
+def test_the_table_stops_when_a_source_stops(raw):
+    raw["brent"] = raw["brent"].iloc[:-1]
+    assert build(raw).index[-1] == pd.Timestamp("2008-05-19")
+
+
+def test_a_dividend_on_an_unknown_day_is_refused(raw):
+    raw["dividends"].index = [pd.Timestamp("2008-05-17")]
+    with pytest.raises(ValueError, match="dividend"):
+        build(raw)
+
+
+def test_rates_are_read_without_the_disclaimer():
+    text = (
+        "Currency,ISO Code,UIC Code,Rate,Rate convention,Reference date (CET)\n"
+        "Moroccan Dirham,MAD,084,11.05,Foreign currency amount for 1 Euro.,2026-12-22\n"
+        "Moroccan Dirham,MAD,084,11.08,Foreign currency amount for 1 Euro.,2026-12-21\n"
+        "\n# DISCLAIMER\n# Rates, indicative, only\n"
+    )
+    assert parse_rates(text).tolist() == [11.08, 11.05]
+    with pytest.raises(ValueError, match="dirham"):
+        parse_rates(text.replace("MAD", "TND"))
 
 
 def test_portfolio_return_by_hand(prices):

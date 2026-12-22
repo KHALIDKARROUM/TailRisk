@@ -2,7 +2,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from tailrisk.cli import parse_weights
+from tailrisk.cli import parse_position
 from tailrisk.data import asset_returns
 from tailrisk.snapshot import risk_contributions, stress_replay, take_snapshot
 
@@ -22,10 +22,12 @@ def test_a_hedge_has_a_negative_contribution():
 
 def test_stress_replay_by_hand():
     index = pd.bdate_range("2020-02-03", periods=3)
-    row = stress_replay(pd.Series([-0.10, -0.10, 0.05], index=index)).loc["COVID-19 crash"]
-    assert row["total_return"] == pytest.approx(0.9 * 0.9 * 1.05 - 1)
-    assert row["max_drawdown"] == pytest.approx(0.81 - 1)
-    assert row["worst_day"] == pytest.approx(-0.10)
+    oil = pd.DataFrame({"BRENT": [0.50, -0.60, 0.10]}, index=index)  # 100, 150, 60, 66
+    held = stress_replay(oil, {"BRENT": 1.0}).loc["COVID-19 crash"]
+    assert held.tolist() == pytest.approx([-0.34, -0.40, -0.60])
+    # The buyer pays 34% less in the end, whatever happened on the way.
+    bill = stress_replay(oil, {"BRENT": -1.0}).loc["COVID-19 crash"]
+    assert bill.tolist() == pytest.approx([0.34, -0.50, -0.50])
 
 
 def test_snapshot_is_ordered_and_positive(prices):
@@ -35,9 +37,14 @@ def test_snapshot_is_ordered_and_positive(prices):
     assert (snap.forecasts["es975"] >= snap.forecasts["var975"]).all()
 
 
-def test_parse_weights():
-    assert parse_weights("spy=0.6, TLT=0.4") == {"SPY": 0.6, "TLT": 0.4}
-    assert parse_weights("equity") == {"SPY": 1.0}
-    for bad in ("SPY", "SPY=x", "SPY=0.5,SPY=0.5"):
+def test_parse_position():
+    assert parse_position("oil_bill") == ("morocco", "MAD", {"BRENT": -1.0})
+    assert parse_position("usd=-0.4, BRENT=-0.6") == (
+        "morocco",
+        "MAD",
+        {"USD": -0.4, "BRENT": -0.6},
+    )
+    assert parse_position("SPY=0.6,TLT=0.4") == ("us", "USD", {"SPY": 0.6, "TLT": 0.4})
+    for bad in ("BRENT", "USD=x", "USD=0.5,USD=0.5", "USD=0.5,SPY=0.5", "DOGE=1"):
         with pytest.raises(SystemExit):
-            parse_weights(bad)
+            parse_position(bad)

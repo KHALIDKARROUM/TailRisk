@@ -1,7 +1,8 @@
-"""Tomorrow's risk for any portfolio of the supported assets."""
+"""Tomorrow's risk for any position in the supported assets."""
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass
 
 import numpy as np
@@ -27,12 +28,12 @@ class Snapshot:
     stress: pd.DataFrame  # what today's weights would have lost in past crises
 
 
-def risk_contributions(assets: pd.DataFrame, weights: dict[str, float]) -> pd.Series:
+def risk_contributions(assets: pd.DataFrame, weights: Mapping[str, float]) -> pd.Series:
     """Euler allocation w_i (Sigma w)_i / w' Sigma w with an EWMA covariance matrix.
 
     A negative share marks a hedge: adding to it lowers portfolio risk.
     """
-    w = pd.Series(weights, dtype=float)
+    w = pd.Series(dict(weights), dtype=float)
     x = assets[w.index].to_numpy()
     decay = EWMA_DECAY ** np.arange(len(x))[::-1]
     cov = (x * decay[:, None]).T @ x / decay.sum()
@@ -40,21 +41,25 @@ def risk_contributions(assets: pd.DataFrame, weights: dict[str, float]) -> pd.Se
     return pd.Series(w.to_numpy() * marginal / (w.to_numpy() @ marginal), index=w.index)
 
 
-def stress_replay(returns: pd.Series) -> pd.DataFrame:
-    """Total return, deepest drawdown and worst day of the portfolio in each past crisis."""
+def stress_replay(assets: pd.DataFrame, weights: Mapping[str, float]) -> pd.DataFrame:
+    """What the position would have gained in each past crisis, as a share of its first value.
+
+    The position is set on the first day and left alone. Resetting it every day would suit a fund,
+    but not a bill: with wild prices it shows a loss even when the bill ends up cheaper.
+    """
+    w = pd.Series(dict(weights), dtype=float)
     rows = {}
     for name, (first, last) in CRISES.items():
-        r = returns.loc[first:last]
+        r = assets.loc[first:last, w.index]
         if len(r):
-            wealth = np.concatenate([[1.0], (1 + r).cumprod()])
-            drawdown = (wealth / np.maximum.accumulate(wealth) - 1).min()
-            rows[name] = (wealth[-1] - 1, drawdown, r.min())
+            gain = ((1 + r).cumprod() - 1) @ w
+            rows[name] = (gain.iloc[-1], min(gain.min(), 0.0), (r @ w).min())
     return pd.DataFrame.from_dict(
-        rows, orient="index", columns=["total_return", "max_drawdown", "worst_day"]
+        rows, orient="index", columns=["total_gain", "worst_point", "worst_day"]
     )
 
 
-def take_snapshot(prices: pd.DataFrame, weights: dict[str, float]) -> Snapshot:
+def take_snapshot(prices: pd.DataFrame, weights: Mapping[str, float]) -> Snapshot:
     """Forecast the first trading day after the data ends.
 
     A placeholder row stands in for tomorrow so that forecasting uses exactly the code path that was
@@ -74,5 +79,5 @@ def take_snapshot(prices: pd.DataFrame, weights: dict[str, float]) -> Snapshot:
         as_of=prices.index[-1],
         forecasts=table,
         contributions=risk_contributions(history, weights),
-        stress=stress_replay(returns.iloc[:-1]),
+        stress=stress_replay(history, weights),
     )

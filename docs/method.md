@@ -2,24 +2,32 @@
 
 ## 1. What is being forecast
 
-Let $L_t$ be the loss of the portfolio on day $t$, as a share of its value.
+Let $L_t$ be the loss of the position on day $t$, as a share of its value.
 
 - **VaR at 99%** is the loss exceeded on 1 day in 100: $P(L_t > \mathrm{VaR}_t) = 0.01$.
 - **ES at 97.5%** is the average loss on the worst 2.5% of days: $\mathrm{ES}_t = E[L_t \mid L_t > \mathrm{VaR}_t]$.
 
 VaR says how often the limit breaks. ES says how bad it is when it does. The Basel III market-risk rules (FRTB) moved capital from VaR to ES at 97.5%, but models are still backtested on VaR at 99%.
 
-Every forecast for day $t$ uses data up to the close of day $t-1$.
+Every forecast for day $t$ uses data up to the evening of day $t-1$.
 
 ## 2. Data
 
-Eight funds and the VIX, daily, from 18 November 2004. Prices are adjusted for dividends and splits. The first 750 days are kept for estimation, so the test period starts in December 2007, before the worst of the financial crisis.
+Everything Moroccan is measured in dirhams, on the days with an official dirham rate, from 13 December 2004. The first 750 days are kept for estimation, so the test starts in November 2007, before the worst of the financial crisis.
 
-| Portfolio | Weights |
-|---|---|
-| US equity | SPY 100% |
-| 60/40 | SPY 60%, IEF 40% |
-| Multi-asset | SPY 25%, EFA 15%, EEM 10%, IEF 15%, TLT 10%, LQD 10%, GLD 7.5%, VNQ 7.5% |
+| Risk | Position | Daily gain |
+|---|---|---|
+| Dollar bill | owes dollars | $-\Delta e / e$, with $e$ the dirhams per dollar |
+| Oil bill | has to buy Brent | $-\Delta (b e) / (b e)$, with $b$ the dollars per barrel |
+| Maroc Telecom | holds the shares | $\dfrac{(P_t + D_t) f_t}{P_{t-1} f_{t-1}} - 1$, with $P$ the price and $D$ the dividend in euros, $f$ the dirhams per euro |
+| US equity (reference) | holds SPY | total return in dollars |
+
+- **A bill is a position of -1**: it loses exactly what the price gains. This matters for the models, because the dangerous side of oil is a rise, not a fall.
+- **Holidays**: when another market is closed, its last price is carried forward, never backward.
+- **Spot Brent** really did fall by 47% and rise by 51% on 21 and 22 April 2020. These days are kept. Any other one-day move above 35% (60% for Brent) stops the program.
+- **Choice of the dirham source.** The dirham is managed against a basket of euros and dollars, so the dollar rate should follow EUR/USD. For the Bank of Italy's rate, EUR/USD explains 78% of the daily moves before April 2015 and 27% since November 2020. For Yahoo's rate: 2% and 1%.
+- **A slow rate.** The recent 27% is partly a matter of timing. Over 20 days, EUR/USD explains 74% of the moves, and two daily moves in a row have a correlation of 0.29. The rate therefore spreads some shocks over two days, which slightly understates the risk of a single day.
+- **Euro rate.** It is noisier from day to day than the dollar rate (two moves in a row have a correlation of -0.43 before April 2015 and -0.17 since November 2020). It is used only to convert Maroc Telecom, whose own moves are much larger.
 
 ## 3. Models
 
@@ -31,7 +39,7 @@ $$\mathrm{VaR}_t = -\mu + \sigma_t \cdot q$$
 
 - *EWMA*: $\sigma_t^2 = 0.94 \cdot \sigma_{t-1}^2 + 0.06 \cdot r_{t-1}^2$ (RiskMetrics).
 - *GARCH(1,1)*: $\sigma_t^2 = \omega + \alpha r_{t-1}^2 + \beta \sigma_{t-1}^2$. Volatility returns to a long-run level.
-- *GJR-GARCH*: adds $\gamma r_{t-1}^2$ after a negative return. In equities, a fall raises volatility more than a rise does (the leverage effect).
+- *GJR-GARCH*: adds $\gamma r_{t-1}^2$ after a negative return. In equities, a fall raises volatility more than a rise does (the leverage effect). Here $r$ is the gain of the position, so for a bill the "fall" is a rise in price.
 - *LightGBM*: predicts a multiplicative correction to the EWMA variance from 11 features (volatility at several horizons, downside share, recent returns, drawdown, VIX, stress in other assets).
 
 GARCH models are re-estimated every 5 days on up to 1,500 days. LightGBM is re-estimated every 63 days on all past data.
@@ -71,7 +79,7 @@ ES has no scoring rule of its own, but VaR and ES can be scored together (Fissle
 $$S = \frac{\max(L - \mathrm{VaR}, 0)}{(1-p) \cdot \mathrm{ES}} + \frac{\mathrm{VaR}}{\mathrm{ES}} + \log \mathrm{ES} - 1$$
 
 - **Diebold and Mariano (1995)** tests whether two average scores differ, with a Newey-West variance because daily scores are correlated.
-- **Model confidence set** (Hansen, Lunde and Nason, 2011) keeps the models that cannot be told apart from the best one at 90%. LightGBM and the ensemble are the only members on all three portfolios.
+- **Model confidence set** (Hansen, Lunde and Nason, 2011) keeps the models that cannot be told apart from the best one at 90%. The ensemble and LightGBM stay in the set on all four risks.
 
 ## 6. Capital
 
@@ -83,12 +91,13 @@ The multiplier $m_t$ goes from 3 to 4 with the number of breaches in the last 25
 
 [`results/robustness.csv`](../results/robustness.csv) compares each variant with GJR-GARCH EVT and with the ensemble.
 
-- **Window of historical simulation** (250, 500, 750 days): fails the breach count test in every case.
-- **Seed of LightGBM** (5 others): between 49 and 54 breaches, same conclusion.
-- **LightGBM without the VIX**: worse than GJR-GARCH EVT on all three portfolios, with p = 0.12, 0.04 and 0.006.
-- **VIX only**: breach rates pass everywhere. The difference with the ensemble is not significant on any portfolio.
+- **VIX only**: tied with the ensemble in the US (p = 0.40), worse on the dollar (p = 0.003), on oil and on Maroc Telecom (p < 0.001).
+- **LightGBM without the VIX**: in the US, clearly worse than the ensemble (p < 0.001). In Morocco the difference is not significant (p = 0.19, 0.19 and 0.05), another sign that the VIX says less there.
+- **VIX one day older**: the VIX closes a few hours after the dirham rate is fixed, which could help the models that use it. With the VIX of the day before, the ensemble breaks its limit 51 times for the dollar, 48 for oil and 52 for Maroc Telecom, and its score does not change significantly (p = 0.80, 0.85 and 0.53).
+- **Seed of LightGBM** (5 others): between 51 and 55 breaches for the dollar, 60 and 62 for oil, 60 and 68 for Maroc Telecom. It never scores better than GJR-GARCH EVT on a Moroccan risk.
+- **Window of historical simulation** (250, 500, 750 days): worse than the ensemble in every case (p < 0.01).
 
-The reading: the value comes from forward-looking information in option prices more than from the learning algorithm.
+The reading: volatility models that learn from the asset's own past carry over from one market to another. A shortcut that relies on American option prices does not.
 
 ## References
 

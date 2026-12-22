@@ -4,14 +4,15 @@ build-backend = "hatchling.build"
 
 [project]
 name = "tailrisk"
-version = "1.0.0"
-description = "Walk-forward forecasting and regulatory-style backtesting of portfolio Value-at-Risk and Expected Shortfall."
+version = "2.0.0"
+description = "Which risk model can a Moroccan company trust? Value-at-Risk and Expected Shortfall in dirhams, tested on 19 years of data."
 readme = "README.md"
 requires-python = ">=3.11"
 license = "MIT"
 authors = [{ name = "Khalid Karroum" }]
 dependencies = [
   "arch>=7.0",
+  "certifi>=2024.7.4",
   "joblib>=1.4",
   "lightgbm>=4.3",
   "matplotlib>=3.8",
