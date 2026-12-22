@@ -4,7 +4,7 @@
 
 Let $L_t$ be the loss of the portfolio on day $t$, as a share of its value.
 
-- **VaR at 99%** is the loss exceeded on 1 day in 100: $P(L_t > \mathrm{VaR}_t) = 1\%$.
+- **VaR at 99%** is the loss exceeded on 1 day in 100: $P(L_t > \mathrm{VaR}_t) = 0.01$.
 - **ES at 97.5%** is the average loss on the worst 2.5% of days: $\mathrm{ES}_t = E[L_t \mid L_t > \mathrm{VaR}_t]$.
 
 VaR says how often the limit breaks. ES says how bad it is when it does. The Basel III market-risk rules (FRTB) moved capital from VaR to ES at 97.5%, but models are still backtested on VaR at 99%.
@@ -25,11 +25,11 @@ Eight funds and the VIX, daily, from 18 November 2004. Prices are adjusted for d
 
 Apart from historical simulation, every model has the same form: a volatility forecast multiplied by the tail of a standardised loss.
 
-$$\mathrm{VaR}_t = -\mu + \sigma_t \, q$$
+$$\mathrm{VaR}_t = -\mu + \sigma_t \cdot q$$
 
 **Volatility $\sigma_t$**
 
-- *EWMA*: $\sigma_t^2 = 0.94\,\sigma_{t-1}^2 + 0.06\,r_{t-1}^2$ (RiskMetrics).
+- *EWMA*: $\sigma_t^2 = 0.94 \cdot \sigma_{t-1}^2 + 0.06 \cdot r_{t-1}^2$ (RiskMetrics).
 - *GARCH(1,1)*: $\sigma_t^2 = \omega + \alpha r_{t-1}^2 + \beta \sigma_{t-1}^2$. Volatility returns to a long-run level.
 - *GJR-GARCH*: adds $\gamma r_{t-1}^2$ after a negative return. In equities, a fall raises volatility more than a rise does (the leverage effect).
 - *LightGBM*: predicts a multiplicative correction to the EWMA variance from 11 features (volatility at several horizons, downside share, recent returns, drawdown, VIX, stress in other assets).
@@ -68,14 +68,14 @@ A high p-value means the test found no evidence against the model. It does not p
 
 ES has no scoring rule of its own, but VaR and ES can be scored together (Fissler and Ziegel, 2016). I use the version of Patton, Ziegel and Chen (2019), for losses:
 
-$$S = \frac{\max(L - \mathrm{VaR},\, 0)}{(1-p)\,\mathrm{ES}} + \frac{\mathrm{VaR}}{\mathrm{ES}} + \log \mathrm{ES} - 1$$
+$$S = \frac{\max(L - \mathrm{VaR}, 0)}{(1-p) \cdot \mathrm{ES}} + \frac{\mathrm{VaR}}{\mathrm{ES}} + \log \mathrm{ES} - 1$$
 
 - **Diebold and Mariano (1995)** tests whether two average scores differ, with a Newey-West variance because daily scores are correlated.
 - **Model confidence set** (Hansen, Lunde and Nason, 2011) keeps the models that cannot be told apart from the best one at 90%. LightGBM and the ensemble are the only members on all three portfolios.
 
 ## 6. Capital
 
-$$K_t = \sqrt{10}\,\max\left(\mathrm{VaR}_t,\; m_t \cdot \overline{\mathrm{VaR}}_{60}\right)$$
+$$K_t = \sqrt{10} \cdot \max\left(\mathrm{VaR}_t, m_t \cdot \overline{\mathrm{VaR}}_{60}\right)$$
 
 The multiplier $m_t$ goes from 3 to 4 with the number of breaches in the last 250 days. A model that is too optimistic saves capital at first, then pays for it through the multiplier. This is why historical simulation, which breaches often in a crisis and stays high long after, costs the most.
 
