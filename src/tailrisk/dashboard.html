@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TailRisk: which risk model can you trust?</title>
+<meta name="description" content="Eight Value-at-Risk models tested on 19 years of real markets.">
+<style>
+:root {
+  color-scheme: light;
+  --page: #f7f7f5; --surface: #ffffff; --ink: #191919; --ink-2: #666666; --line: #e6e6e6;
+  --model: #257de0; --baseline: #f47230; --quiet: #b8b8b8; --wash: #f0f5fc;
+  --good: #0aac23; --warning: #fbb315; --critical: #dc3c3d;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --page: #111111; --surface: #191919; --ink: #efefef; --ink-2: #9c9c9c; --line: #303030;
+    --model: #338ced; --baseline: #e76624; --quiet: #5c5c5c; --wash: #1c2631;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--page); color: var(--ink);
+  font: 15px/1.5 system-ui, "Segoe UI", sans-serif; }
+main { max-width: 1120px; margin: 0 auto; padding: 40px 24px 64px; }
+h1 { font-size: 30px; line-height: 1.2; margin: 0 0 8px; letter-spacing: -0.01em; }
+h2 { font-size: 17px; margin: 0 0 2px; }
+p { margin: 0; }
+a { color: var(--model); }
+.lede { max-width: 72ch; color: var(--ink-2); }
+.note { color: var(--ink-2); font-size: 13px; }
+.filters { display: flex; flex-wrap: wrap; gap: 12px 20px; margin: 28px 0 16px; }
+.filters label { display: grid; gap: 4px; font-size: 13px; color: var(--ink-2); }
+select { font: inherit; font-size: 15px; color: var(--ink); background: var(--surface);
+  border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; min-width: 190px; }
+:focus-visible { outline: 2px solid var(--model); outline-offset: 2px; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 12px;
+  padding: 18px 20px; }
+.tile .value { font-size: 30px; font-weight: 600; line-height: 1.25; }
+.tile .label { font-size: 13px; color: var(--ink-2); }
+section.card { margin-top: 12px; }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 10px 0 4px; font-size: 13px;
+  color: var(--ink-2); }
+.legend span { display: inline-flex; align-items: center; gap: 7px; }
+.key { width: 16px; height: 0; border-top: 2px solid; }
+.key.dot { width: 9px; height: 9px; border: 0; border-radius: 50%; background: var(--critical); }
+.plot { position: relative; }
+.plot svg { display: block; width: 100%; height: auto; touch-action: pan-y; }
+.plot text { fill: var(--ink-2); font-size: 12px; font-variant-numeric: tabular-nums; }
+.plot text.over { paint-order: stroke; stroke: var(--surface); stroke-width: 5px; }
+.tip { position: absolute; top: 8px; pointer-events: none; background: var(--surface);
+  border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; font-size: 13px;
+  box-shadow: 0 4px 14px rgb(0 0 0 / 0.12); white-space: nowrap; }
+.tip div { display: flex; align-items: center; gap: 8px; color: var(--ink-2); }
+.tip b { color: var(--ink); font-variant-numeric: tabular-nums; }
+.scroll { overflow-x: auto; margin-top: 10px; }
+table { border-collapse: collapse; width: 100%; font-size: 14px; }
+th, td { text-align: right; padding: 8px 12px; border-bottom: 1px solid var(--line);
+  white-space: nowrap; font-variant-numeric: tabular-nums; }
+th { font-weight: 500; font-size: 13px; color: var(--ink-2); vertical-align: bottom; }
+th:first-child, td:first-child { text-align: left; padding-left: 0; }
+tr.on td { background: var(--wash); }
+tr.on td:first-child { font-weight: 600; padding-left: 8px; }
+.verdict { display: inline-flex; align-items: center; gap: 6px; }
+.verdict::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--c); }
+details { margin-top: 12px; }
+summary { cursor: pointer; }
+footer { margin-top: 28px; }
+</style>
+</head>
+<body>
+<main>
+<header>
+  <h1>Which risk model can you trust?</h1>
+  <p class="lede">A 99% Value-at-Risk limit should be broken on 1 day in 100. Eight models set that
+  limit every day from <span id="span"></span>, using only what was known the evening before.
+  Pick a portfolio, a model and a crisis to see who kept the promise.</p>
+</header>
+
+<div class="filters">
+  <label>Period <select id="period"></select></label>
+  <label>Portfolio <select id="portfolio"></select></label>
+  <label>Model <select id="model"></select></label>
+</div>
+
+<div class="tiles" id="tiles"></div>
+
+<section class="card">
+  <h2>Daily returns against the loss limit</h2>
+  <p class="note" id="mix"></p>
+  <div class="legend" id="legend1"></div>
+  <div class="plot" id="returns"></div>
+  <details>
+    <summary id="breachTitle"></summary>
+    <div class="scroll"><table id="breachTable"></table></div>
+  </details>
+</section>
+
+<section class="card">
+  <h2>Breaches in the last 250 trading days</h2>
+  <p class="note">Regulators use this count. From 5 the capital multiplier rises; from 10 the model
+  is presumed wrong.</p>
+  <div class="legend" id="legend2"></div>
+  <div class="plot" id="zones"></div>
+</section>
+
+<section class="card">
+  <h2>Scorecard, full sample</h2>
+  <p class="note">The statistical tests need all the data, so the period filter does not apply here.</p>
+  <div class="scroll"><table id="scorecard"></table></div>
+  <p class="note" style="margin-top:12px">Breach count: Kupiec test. Clustering: Christoffersen
+  independence test. Shortfall size: McNeil-Frey test at 97.5%. "Fails" means p below 0.05. Capital
+  follows the Basel 2.5 VaR formula, as a share of portfolio value. "Best set" is the 90% model
+  confidence set on the joint VaR-ES loss.</p>
+</section>
+
+<footer class="note">
+  Educational research, not investment advice. Prices: Yahoo Finance.
+  <a href="https://github.com/KHALIDKARROUM/TailRisk">Code and method on GitHub</a>
+</footer>
+</main>
+
+<script id="data" type="application/json">__DATA__</script>
+<script>
+"use strict";
+const D = JSON.parse(document.getElementById("data").textContent);
+const $ = (id) => document.getElementById(id);
+const NS = "http://www.w3.org/2000/svg";
+const pct = (x, d = 1) => (x * 100).toFixed(d).replace("-", "\u2212") + "%";
+const longDate = (s) => new Date(s + "T00:00Z").toLocaleDateString("en-GB",
+  { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+
+function el(tag, attrs = {}, ...children) {
+  const node = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
+  node.append(...children);
+  return node;
+}
+function svg(tag, attrs, text) {
+  const node = document.createElementNS(NS, tag);
+  for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+
+const FULL = "Full period";
+const periods = { [FULL]: [D.dates[0], D.dates.at(-1)], ...D.periods };
+for (const name of Object.keys(periods)) $("period").append(new Option(name, name));
+for (const [id, p] of Object.entries(D.portfolios)) $("portfolio").append(new Option(p.label, id));
+for (const [id, label] of Object.entries(D.models)) $("model").append(new Option(label, id));
+$("model").value = "ensemble";
+$("span").textContent = `${D.dates[0].slice(0, 4)} to ${D.dates.at(-1).slice(0, 4)}`;
+
+/* One time-series chart: hairline grid, optional reference lines, crosshair tooltip. */
+function chart(host, { from, to, min, max, ticks, format, bars, lines, dots, refs, label, rows }) {
+  host.replaceChildren();
+  const W = Math.max(host.clientWidth, 320), H = W < 600 ? 260 : 320;
+  const m = { l: 48, r: 12, t: 12, b: 26 };
+  const n = to - from + 1;
+  const x = (i) => m.l + ((i - from) / Math.max(n - 1, 1)) * (W - m.l - m.r);
+  const y = (v) => m.t + ((max - v) / (max - min)) * (H - m.t - m.b);
+  const root = svg("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", tabindex: 0, "aria-label": label });
+  for (const v of ticks) {
+    root.append(svg("line", { x1: m.l, x2: W - m.r, y1: y(v), y2: y(v), stroke: "var(--line)" }));
+    root.append(svg("text", { x: m.l - 8, y: y(v) + 4, "text-anchor": "end" }, format(v)));
+  }
+  // Year or month ticks, thinned until they fit.
+  const unit = n > 700 ? 4 : 7, marks = [];
+  for (let i = from + 1; i <= to; i++) {
+    if (D.dates[i].slice(0, unit) !== D.dates[i - 1].slice(0, unit)) marks.push(i);
+  }
+  const step = Math.ceil((marks.length * 62) / (W - m.l - m.r));
+  marks.filter((_, k) => k % step === 0).forEach((i) => {
+    const text = unit === 4 ? D.dates[i].slice(0, 4) : new Date(D.dates[i] + "T00:00Z")
+      .toLocaleDateString("en-GB", { month: "short", year: "2-digit", timeZone: "UTC" });
+    if (x(i) < W - 24) root.append(svg("text", { x: x(i), y: H - 6, "text-anchor": "middle" }, text));
+  });
+  if (bars) {
+    let d = "";
+    for (let i = from; i <= to; i++) d += `M${x(i).toFixed(1)} ${y(0).toFixed(1)}V${y(bars(i)).toFixed(1)}`;
+    root.append(svg("path", { d, stroke: "var(--quiet)", fill: "none",
+      "stroke-width": Math.min(4, Math.max(0.6, ((W - m.l - m.r) / n) * 0.6)) }));
+  }
+  for (const r of refs || []) {
+    root.append(svg("line", { x1: m.l, x2: W - m.r, y1: y(r.at), y2: y(r.at),
+      stroke: "var(--ink-2)", "stroke-width": 1.5, "stroke-dasharray": "6 4" }));
+  }
+  for (const s of lines) {
+    let d = "", pen = "M";
+    for (let i = from; i <= to; i++) {
+      const v = s.at(i);
+      if (v === null) { pen = "M"; continue; }
+      d += `${pen}${x(i).toFixed(1)} ${y(v).toFixed(1)}`; pen = "L";
+    }
+    root.append(svg("path", { d, stroke: s.color, fill: "none", "stroke-width": n > 700 ? 1.5 : 2,
+      "stroke-linejoin": "round", "stroke-linecap": "round" }));
+  }
+  for (const i of dots || []) {
+    root.append(svg("circle", { cx: x(i), cy: y(bars(i)), r: 4, fill: "var(--critical)",
+      stroke: "var(--surface)", "stroke-width": 1.5 }));
+  }
+  for (const r of refs || []) {
+    root.append(svg("text", { x: W - m.r, y: y(r.at) - 6, "text-anchor": "end", class: "over" }, r.name));
+  }
+  const cross = svg("line", { y1: m.t, y2: H - m.b, stroke: "var(--ink-2)", visibility: "hidden" });
+  root.append(cross);
+  const tip = el("div", { class: "tip", hidden: "" });
+  host.append(root, tip);
+
+  let at = to;
+  const show = (i) => {
+    at = Math.min(to, Math.max(from, i));
+    cross.setAttribute("x1", x(at)); cross.setAttribute("x2", x(at));
+    cross.setAttribute("visibility", "visible");
+    tip.replaceChildren(el("div", {}, longDate(D.dates[at])), ...rows(at).map(([value, name, color]) =>
+      el("div", {}, el("span", { class: "key", style: `border-color:${color}` }), el("b", {}, value), name)));
+    tip.hidden = false;
+    const px = (x(at) / W) * host.clientWidth, w = tip.offsetWidth;
+    tip.style.left = `${px + w + 24 > host.clientWidth ? Math.max(0, px - w - 12) : px + 12}px`;
+  };
+  const hide = () => { tip.hidden = true; cross.setAttribute("visibility", "hidden"); };
+  root.addEventListener("pointermove", (e) => {
+    const box = root.getBoundingClientRect();
+    const vx = ((e.clientX - box.left) / box.width) * W;
+    show(Math.round(from + ((vx - m.l) / (W - m.l - m.r)) * (n - 1)));
+  });
+  root.addEventListener("pointerleave", hide);
+  root.addEventListener("focus", () => show(at));
+  root.addEventListener("blur", hide);
+  root.addEventListener("keydown", (e) => {
+    const move = { ArrowLeft: -1, ArrowRight: 1, PageUp: -21, PageDown: 21 }[e.key];
+    if (move) { e.preventDefault(); show(at + move); }
+  });
+}
+
+function legend(host, items) {
+  host.replaceChildren(...items.map(([name, color, kind]) =>
+    el("span", {}, el("i", { class: `key ${kind || ""}`, style: kind ? "" : `border-color:${color}` }), name)));
+}
+function tile(label, value, note) {
+  return el("div", { class: "card tile" }, el("div", { class: "label" }, label),
+    el("div", { class: "value" }, value), el("div", { class: "note" }, note));
+}
+function table(host, head, body, activeRow = -1) {
+  const row = (cells, tag) => el("tr", {}, ...cells.map((c) => el(tag, {}, c)));
+  const lines = body.map((cells) => row(cells, "td"));
+  if (activeRow >= 0) lines[activeRow].className = "on";
+  host.replaceChildren(el("thead", {}, row(head, "th")), el("tbody", {}, ...lines));
+}
+const verdict = (p) => el("span", { class: "verdict", title: `p = ${p.toFixed(3)}`,
+  style: `--c:var(--${p < 0.05 ? "critical" : "good"})` }, p < 0.05 ? "Fails" : "Passes");
+
+function render() {
+  const P = D.portfolios[$("portfolio").value], id = $("model").value;
+  const M = P.models[id], HS = P.models.hist_sim, isHS = id === "hist_sim";
+  const [first, last] = periods[$("period").value];
+  const from = D.dates.findIndex((d) => d >= first);
+  const to = D.dates.findLastIndex((d) => d <= last);
+  const n = to - from + 1;
+  const inside = (i) => i >= from && i <= to;
+  const hits = M.hits.filter(inside), hsHits = HS.hits.filter(inside).length;
+  const name = D.models[id], hsName = D.models.hist_sim;
+  const mean = (a) => { let s = 0; for (let i = from; i <= to; i++) s += a[i]; return s / n / 1e4; };
+  let worst = from;
+  for (let i = from; i <= to; i++) if (P.loss[i] > P.loss[worst]) worst = i;
+
+  $("tiles").replaceChildren(
+    tile("Limit breaches", String(hits.length), `${(n / 100).toFixed(1)} expected in ${n.toLocaleString("en")} days`),
+    tile("Same period, historical simulation", String(hsHits), "The common bank default"),
+    tile("Average loss limit", pct(mean(M.var), 2), isHS ? "Of portfolio value" : `${pct(mean(HS.var), 2)} for historical simulation`),
+    tile("Worst day", pct(-P.loss[worst] / 1e4), `${longDate(D.dates[worst])}, limit was ${pct(M.var[worst] / 1e4)}`));
+
+  $("mix").textContent = Object.entries(P.weights).map(([t, w]) => `${t} ${+(w * 100).toFixed(1)}%`).join(", ");
+  const series = [[name, isHS ? "var(--baseline)" : "var(--model)", M]];
+  if (!isHS) series.push([hsName, "var(--baseline)", HS]);
+  legend($("legend1"), [...series.map(([s, c]) => [`${s} limit`, c]), ["Daily return", "var(--quiet)"],
+    [`Breach of the ${name} limit`, "", "dot"]]);
+
+  let low = 0, high = 0;
+  for (let i = from; i <= to; i++) {
+    high = Math.max(high, -P.loss[i]);
+    low = Math.max(low, P.loss[i], ...series.map((s) => s[2].var[i]));
+  }
+  const gap = [50, 100, 200, 400, 500].find((g) => (low + high) / g <= 6) || 1000;
+  const min = -Math.ceil(low / gap) * gap, max = Math.ceil(high / gap) * gap, ticks = [];
+  for (let v = min; v <= max; v += gap) ticks.push(v);
+  chart($("returns"), {
+    from, to, min, max, ticks, format: (v) => pct(v / 1e4, gap < 100 ? 1 : 0),
+    bars: (i) => -P.loss[i], dots: hits,
+    lines: [...series].reverse().map(([, color, s]) => ({ color, at: (i) => -s.var[i] })),
+    label: `Daily returns with the 99% loss limits of ${name} and historical simulation`,
+    rows: (i) => [[pct(-P.loss[i] / 1e4, 2), "return", "var(--quiet)"],
+      ...series.map(([s, c, v]) => [pct(-v.var[i] / 1e4, 2), `${s} limit`, c])],
+  });
+
+  $("breachTitle").textContent = `List the ${hits.length} breach days`;
+  table($("breachTable"), ["Date", "Loss", "Limit", "Beyond the limit"], hits.map((i) => [
+    longDate(D.dates[i]), pct(P.loss[i] / 1e4, 2), pct(M.var[i] / 1e4, 2), pct((P.loss[i] - M.var[i]) / 1e4, 2)]));
+
+  legend($("legend2"), series.map(([s, c]) => [s, c]));
+  const lag = D.zoneWindow - 1;
+  const count = (s, i) => (i >= lag ? s.rolling[i - lag] : null);
+  let top = 11;
+  for (let i = from; i <= to; i++) for (const s of series) top = Math.max(top, count(s[2], i) ?? 0);
+  top = Math.ceil((top + 1) / 5) * 5;
+  chart($("zones"), {
+    from, to, min: 0, max: top, ticks: Array.from({ length: top / 5 + 1 }, (_, k) => k * 5), format: String,
+    refs: [{ at: 5, name: "5: yellow zone" }, { at: 10, name: "10: red zone" }],
+    lines: [...series].reverse().map(([, color, s]) => ({ color, at: (i) => count(s, i) })),
+    label: "Breaches in the last 250 days with the Basel zone thresholds",
+    rows: (i) => series.map(([s, c, v]) => [count(v, i) === null ? "n/a" : String(count(v, i)), s, c]),
+  });
+
+  const rows = D.summary.filter((r) => r.portfolio === $("portfolio").value);
+  table($("scorecard"), ["Model", "Breaches", "Expected", "Breach count", "Clustering", "Shortfall size",
+    "Days in red zone", "Average capital", "Best set"],
+    rows.map((r) => [D.models[r.model], String(r.breaches), r.expected.toFixed(0), verdict(r.kupiec_p),
+      verdict(r.independence_p), verdict(r.es_p), pct(r.red), pct(r.avg_capital), r.mcs_p >= 0.1 ? "Yes" : "No"]),
+    rows.findIndex((r) => r.model === id));
+}
+for (const id of ["period", "portfolio", "model"]) $(id).addEventListener("change", render);
+let width = innerWidth;
+addEventListener("resize", () => { if (innerWidth !== width) { width = innerWidth; render(); } });
+render();
+</script>
+</body>
+</html>
