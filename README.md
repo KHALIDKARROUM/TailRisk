@@ -4,7 +4,7 @@
 ![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue)
 [![License: MIT](https://img.shields.io/badge/license-MIT-lightgrey)](LICENSE)
 
-**How much could a portfolio lose tomorrow, and which model should you believe?**
+**How much could a portfolio lose tomorrow, and which model should you believe?** [See the live dashboard](https://khalidkarroum.github.io/TailRisk/).
 
 Banks answer with two numbers: Value-at-Risk (VaR) and Expected Shortfall (ES). TailRisk forecasts both with eight models, from the simple method many banks use to GARCH, extreme value theory and gradient boosting. Each model is then tested on 4,806 trading days it had not seen, from December 2007 to December 2026, with the statistical tests used in model validation.
 
@@ -36,7 +36,7 @@ Full tables: [summary](results/summary.csv), [crises](results/crises.csv), [pair
 
 ## Dashboard
 
-[`docs/index.html`](docs/index.html) is a single file with no server and no dependencies. Download it and open it in a browser to compare any model with historical simulation, by portfolio and by crisis.
+**[Open the live dashboard](https://khalidkarroum.github.io/TailRisk/)** to compare any model with historical simulation, by portfolio and by crisis. It is a single file with no server and no dependencies ([`docs/index.html`](docs/index.html)).
 
 ## Quick start
 
