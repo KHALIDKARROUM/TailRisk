@@ -4,10 +4,12 @@ import pytest
 
 from tailrisk.data import (
     BOOKS,
+    IAM_DIVIDENDS,
     VIX,
     asset_returns,
     build_morocco,
     clean_prices,
+    dirham_dividends,
     portfolio_returns,
 )
 from tailrisk.sources import parse_rates
@@ -53,7 +55,7 @@ def test_a_holiday_abroad_repeats_the_last_price_never_the_next(raw):
     assert build(raw)["BRENT"].iloc[2] == 110.0 * 7.0
 
 
-def test_a_dividend_is_not_a_loss_even_when_the_source_forgets_to_convert_it(raw):
+def test_a_dividend_is_not_a_loss(raw):
     # The share falls by one euro on the day it pays one euro.
     assert build(raw)["IAM"].pct_change().iloc[3] == pytest.approx(0.0)
 
@@ -67,6 +69,23 @@ def test_a_dividend_on_an_unknown_day_is_refused(raw):
     raw["dividends"].index = [pd.Timestamp("2008-05-17")]
     with pytest.raises(ValueError, match="dividend"):
         build(raw)
+
+
+def test_known_dividends_do_not_depend_on_what_yahoo_says_today():
+    euro = pd.Series([11.0, 11.5], index=pd.to_datetime(["2026-12-21", "2026-12-22"]))
+    # The same dividend of 4.78 dirhams, converted at two rates and dated two trading days early.
+    lists = [pd.Series([4.78 / rate], index=[pd.Timestamp("2022-09-02")]) for rate in (11.0, 11.5)]
+    first, second = (dirham_dividends(x, euro) for x in lists)
+    pd.testing.assert_series_equal(first, second)
+    assert first[pd.Timestamp("2022-09-06")] == 4.78
+    assert len(first) == len(IAM_DIVIDENDS)
+
+
+def test_a_new_dividend_is_used_and_announced():
+    euro = pd.Series([11.0], index=pd.to_datetime(["2027-10-01"]))
+    reported = pd.Series([0.5], index=pd.to_datetime(["2027-09-02"]))
+    with pytest.warns(UserWarning, match="2027-09-02"):
+        assert dirham_dividends(reported, euro)[pd.Timestamp("2027-09-02")] == pytest.approx(5.5)
 
 
 def test_rates_are_read_without_the_disclaimer():

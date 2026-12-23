@@ -7,6 +7,7 @@ to use but not ours to redistribute. ``tailrisk data`` rebuilds the cache.
 
 from __future__ import annotations
 
+import warnings
 from collections.abc import Mapping
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
@@ -86,6 +87,47 @@ MAX_GAP = 6  # the longest hole in the official Brent series, in March 2005
 MAX_MOVE = {"BRENT": 0.60}  # spot Brent really moved by 47% and 51% on 21 and 22 April 2020
 DEFAULT_MAX_MOVE = 0.35
 
+# Maroc Telecom: first day the share traded in Paris without the dividend, and dirhams per share.
+# Yahoo's own list is not used. It converts every past dividend at today's euro rate, so the amounts
+# change every day, and since 2021 its dates come two trading days before the price really falls.
+IAM_DIVIDENDS: dict[str, float] = {
+    "2005-05-04": 5.00,
+    "2006-05-02": 6.96,
+    "2006-06-13": 4.00,  # no trade on the official date, 12 June
+    "2007-05-15": 7.88,
+    "2008-05-19": 9.20,
+    "2009-05-25": 10.83,
+    "2010-05-24": 10.31,
+    "2011-05-20": 10.58,
+    "2012-05-22": 9.26,
+    "2013-05-23": 7.40,
+    "2014-05-26": 6.00,  # no trade on the official date, 23 May
+    "2015-05-22": 6.90,
+    "2016-05-24": 6.36,
+    "2017-05-24": 6.36,
+    "2018-05-25": 6.48,
+    "2019-05-24": 6.83,
+    "2020-08-03": 5.54,
+    "2021-09-06": 4.01,
+    "2022-09-06": 4.78,
+    "2023-09-06": 2.19,
+    "2024-09-03": 4.20,
+    "2025-09-01": 1.43,
+    "2026-09-04": 4.00,  # date read from the price: published sources disagree
+}
+
+
+def dirham_dividends(reported: pd.Series, euro: pd.Series) -> pd.Series:
+    """The dividends above, plus any newer one that Yahoo reports, at the latest euro rate."""
+    known = pd.Series(IAM_DIVIDENDS)
+    known.index = pd.to_datetime(known.index)
+    is_new = [abs(known.index - day).min() > pd.Timedelta(days=7) for day in reported.index]
+    new = reported[is_new]
+    if len(new):
+        days = ", ".join(f"{d:%Y-%m-%d}" for d in new.index)
+        warnings.warn(f"add this Maroc Telecom dividend to IAM_DIVIDENDS: {days}", stacklevel=2)
+    return pd.concat([known, new * euro.iloc[-1]]).sort_index()
+
 
 def build_morocco(
     rates: pd.DataFrame,
@@ -94,7 +136,7 @@ def build_morocco(
     dividends: pd.Series,
     vix: pd.Series,
 ) -> pd.DataFrame:
-    """Everything in dirhams, on the days with an official dirham rate.
+    """Everything in dirhams, on the days with an official dirham rate. Shares are in euros.
 
     Other markets close on different holidays. Their last price is carried *forward*, so no future
     value is ever used. The table stops on the last day that every source covers.
@@ -110,9 +152,7 @@ def build_morocco(
     dividends = dividends.loc[days[0] : days[-1]]
     if not dividends.index.isin(days).all():
         raise ValueError("a dividend falls on a day without a dirham rate")
-    paid = dividends.reindex(days).fillna(0.0)
-    # The source gives dividends in euros, except one (May 2008) left in dirhams.
-    paid = paid.where(paid < 0.25 * price, paid / euro)
+    paid = dividends.reindex(days).fillna(0.0) / euro
     growth = (price + paid) / price.shift(1) * euro / euro.shift(1)
     first = price.iloc[0] * euro.iloc[0]
     return pd.DataFrame(
@@ -161,7 +201,7 @@ def _download_morocco(stop: pd.Timestamp) -> pd.DataFrame:
         rates.result(),
         brent.result(),
         share["close"].dropna(),
-        dividends,
+        dirham_dividends(dividends, rates.result()["EUR"]),
         vix.result()[0]["close"].dropna(),
     )
 

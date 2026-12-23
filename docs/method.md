@@ -19,11 +19,12 @@ Everything Moroccan is measured in dirhams, on the days with an official dirham 
 |---|---|---|
 | Dollar bill | owes dollars | $-\Delta e / e$, with $e$ the dirhams per dollar |
 | Oil bill | has to buy Brent | $-\Delta (b e) / (b e)$, with $b$ the dollars per barrel |
-| Maroc Telecom | holds the shares | $\dfrac{(P_t + D_t) f_t}{P_{t-1} f_{t-1}} - 1$, with $P$ the price and $D$ the dividend in euros, $f$ the dirhams per euro |
+| Maroc Telecom | holds the shares | $\dfrac{P_t f_t + D_t}{P_{t-1} f_{t-1}} - 1$, with $P$ the price in euros, $f$ the dirhams per euro and $D$ the dividend in dirhams |
 | US equity (reference) | holds SPY | total return in dollars |
 
 - **A bill is a position of -1**: it loses exactly what the price gains. This matters for the models, because the dangerous side of oil is a rise, not a fall.
 - **Holidays**: when another market is closed, its last price is carried forward, never backward.
+- **Dividends** are the amounts in dirhams that Maroc Telecom paid, on the first day the share traded in Paris without them. The dates were checked against the price: it falls on that day.
 - **Spot Brent** really did fall by 47% and rise by 51% on 21 and 22 April 2020. These days are kept. Any other one-day move above 35% (60% for Brent) stops the program.
 - **Choice of the dirham source.** The dirham is managed against a basket of euros and dollars, so the dollar rate should follow EUR/USD. For the Bank of Italy's rate, EUR/USD explains 78% of the daily moves before April 2015 and 27% since November 2020. For Yahoo's rate: 2% and 1%.
 - **A slow rate.** The recent 27% is partly a matter of timing. Over 20 days, EUR/USD explains 74% of the moves, and two daily moves in a row have a correlation of 0.29. The rate therefore spreads some shocks over two days, which slightly understates the risk of a single day.
@@ -92,9 +93,9 @@ The multiplier $m_t$ goes from 3 to 4 with the number of breaches in the last 25
 [`results/robustness.csv`](../results/robustness.csv) compares each variant with GJR-GARCH EVT and with the ensemble.
 
 - **VIX only**: tied with the ensemble in the US (p = 0.40), worse on the dollar (p = 0.003), on oil and on Maroc Telecom (p < 0.001).
-- **LightGBM without the VIX**: in the US, clearly worse than the ensemble (p < 0.001). In Morocco the difference is not significant (p = 0.19, 0.19 and 0.05), another sign that the VIX says less there.
-- **VIX one day older**: the VIX closes a few hours after the dirham rate is fixed, which could help the models that use it. With the VIX of the day before, the ensemble breaks its limit 51 times for the dollar, 48 for oil and 52 for Maroc Telecom, and its score does not change significantly (p = 0.80, 0.85 and 0.53).
-- **Seed of LightGBM** (5 others): between 51 and 55 breaches for the dollar, 60 and 62 for oil, 60 and 68 for Maroc Telecom. It never scores better than GJR-GARCH EVT on a Moroccan risk.
+- **LightGBM without the VIX**: in the US, it goes from level with the ensemble (p = 0.86) to clearly worse (p < 0.001). In Morocco, its gap to the ensemble is about the same with the VIX (p = 0.09 for the dollar, 0.14 for oil, 0.03 for Maroc Telecom) and without it (p = 0.12, 0.15 and 0.05), another sign that the VIX says less there.
+- **VIX one day older**: the VIX closes a few hours after the dirham rate is fixed, which could help the models that use it. With the VIX of the day before, the ensemble breaks its limit 52 times for the dollar, 48 for oil and 52 for Maroc Telecom, and its score does not change significantly (p = 0.70, 0.62 and 0.97).
+- **Seed of LightGBM** (5 others): between 52 and 54 breaches for the dollar, 60 and 62 for oil, 62 and 67 for Maroc Telecom. It never scores better than GJR-GARCH EVT on a Moroccan risk.
 - **Window of historical simulation** (250, 500, 750 days): worse than the ensemble in every case (p < 0.01).
 
 The reading: volatility models that learn from the asset's own past carry over from one market to another. A shortcut that relies on American option prices does not.

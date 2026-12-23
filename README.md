@@ -23,18 +23,18 @@ Each model sets a daily loss limit (Value-at-Risk at 99%) that should be broken 
 | Model | Dollar bill | Oil bill | Maroc Telecom | US equity |
 |---|---:|---:|---:|---:|
 | Historical simulation | 63 | 72 ✗ | 71 ✗ | 77 ✗ |
-| RiskMetrics EWMA | 99 ✗ | 86 ✗ | 98 ✗ | 111 ✗ |
-| GARCH, normal | 84 ✗ | 75 ✗ | 80 ✗ | 107 ✗ |
-| GJR-GARCH, Student-t | 66 ✗ | 45 | 41 | 68 ✗ |
-| GJR-GARCH, filtered HS | 59 | 60 | 64 ✗ | 57 |
+| RiskMetrics EWMA | 99 ✗ | 86 ✗ | 99 ✗ | 111 ✗ |
+| GARCH, normal | 84 ✗ | 75 ✗ | 83 ✗ | 107 ✗ |
+| GJR-GARCH, Student-t | 66 ✗ | 45 | 42 | 68 ✗ |
+| GJR-GARCH, filtered HS | 59 | 60 | 65 ✗ | 57 |
 | GJR-GARCH, EVT tail | 53 | 54 | 54 | 44 |
-| LightGBM volatility, filtered HS | 52 | 60 | 67 ✗ | 50 |
-| **Ensemble** | **55** | **51** | **51** | **51** |
+| LightGBM volatility, filtered HS | 52 | 63 | 64 ✗ | 50 |
+| **Ensemble** | **54** | **51** | **51** | **50** |
 
 ✗: too many to be bad luck (Kupiec test, 5% level).
 
 1. **A Wall Street shortcut does not carry over.** In the US, simply using yesterday's VIX as the volatility forecast scores about as well as the ensemble (p = 0.40). On the three Moroccan risks it scores clearly worse (p = 0.003 for the dollar, below 0.001 for oil and Maroc Telecom). The VIX is built from S&P 500 options, so it says less about risks born elsewhere.
-2. **Averaging four models is the safest choice.** The ensemble has the best average score on all three Moroccan risks. It beats historical simulation, the method many banks use, on each of them (p < 0.001), and needs 8%, 19% and 5% less capital. On the dollar, its small lead over the GJR-GARCH models could still be luck (p between 0.19 and 0.26).
+2. **Averaging four models is the safest choice.** The ensemble has the best average score on all three Moroccan risks. It beats historical simulation, the method many banks use, on each of them (p < 0.001), and needs 8%, 19% and 6% less capital. On the dollar, its small lead over the GJR-GARCH models could still be luck (p between 0.16 and 0.24).
 3. **The old method is slowest when it matters.** In 2022 the dollar went from 9.25 to 11.06 dirhams. Historical simulation broke its limit 12 times that year, against 3 for the ensemble and 2.6 expected.
 4. **Machine learning did not win.** On the Moroccan risks, LightGBM never scores better than GJR-GARCH with an EVT tail, whatever the random seed.
 
@@ -55,7 +55,7 @@ Full tables: [summary](results/summary.csv), [crises](results/crises.csv), [pair
 | Maroc Telecom (Paris listing), US funds, VIX | Yahoo Finance |
 
 - **Yahoo's dirham rates are mostly noise.** The daily moves of its dollar rate have a standard deviation of 1.6%, against 0.4% for the official rate, and they do not follow the euro-dollar rate ([details](docs/method.md#2-data)).
-- **One Maroc Telecom dividend is in the wrong currency.** Yahoo gives them in euros, except the one of May 2008, left in dirhams. The code detects and converts it, and a [test](tests/test_data.py) covers it.
+- **Yahoo's Maroc Telecom dividends are wrong twice.** It converts every past dividend at today's euro rate, so its history changes every day. Since 2021, it also dates them two trading days before the price really falls, which creates a false gain and then a false loss. The code uses the real amounts in dirhams and the real dates ([list](src/tailrisk/data.py)), and [tests](tests/test_data.py) cover them.
 - **No Casablanca Stock Exchange prices.** Only three years are free, older data is sold, and the terms forbid republishing. A 19-year test on the MASI needs a licence.
 
 ## Quick start
@@ -77,8 +77,8 @@ Position value 1,000,000 MAD
 GJR-GARCH, Student-t        9,340     7,405    9,604
 GJR-GARCH, filtered HS      9,061     7,541    9,289
 GJR-GARCH, EVT tail         9,042     7,263    9,258
-LightGBM vol, filtered HS   9,521     8,056   10,065
-Ensemble                    9,241     7,567    9,554
+LightGBM vol, filtered HS   9,590     7,903    9,985
+Ensemble                    9,258     7,528    9,534
 
 The same position in past crises
                           Total gain Worst point Worst day
@@ -89,7 +89,7 @@ Inflation and rate shock      -13.0%      -19.5%     -1.5%
 Tariff shock                    9.4%        0.0%     -0.7%
 ```
 
-In this example, a company that owes one million dirhams' worth of dollars has about 1 chance in 100 of paying over 9,241 dirhams more after one day.
+In this example, a company that owes one million dirhams' worth of dollars has about 1 chance in 100 of paying over 9,258 dirhams more after one day.
 
 `oil_bill`, `maroc_telecom` and `us_equity` work too, and so does a mix such as `"USD=-0.4,BRENT=-0.6"`. A negative weight is a bill to pay.
 
@@ -102,7 +102,7 @@ tailrisk robustness
 tailrisk report
 ```
 
-Yahoo revises past prices by about one millionth, which can move a LightGBM count by one breach. On Windows, clone into a short path: LightGBM fails to load when its path exceeds 260 characters.
+The same data always gives the same results. LightGBM is sensitive, though: when Yahoo revises its past data by a tiny amount, LightGBM counts have moved by up to five breaches between two runs, and those of the ensemble by one. The conclusions did not change. On Windows, clone into a short path: LightGBM fails to load when its path exceeds 260 characters.
 
 ## How it works
 
@@ -128,9 +128,9 @@ The formulas and references are in [docs/method.md](docs/method.md).
 
 ## Limits
 
-- **Maroc Telecom's Paris price is thin.** The median day went from about 119,000 shares traded in 2005 to 60 in 2026, and since 2024 the price has not moved on half of the days. Since 2022 the ensemble has broken its limit 19 times for 12.7 expected. The Casablanca price would be a better measure.
+- **Maroc Telecom's Paris price is thin.** The median day went from about 119,000 shares traded in 2005 to 60 in 2026, and since 2024 the price has not moved on half of the days. Since 2022 the ensemble has broken its limit 18 times for 12.7 expected. The Casablanca price would be a better measure.
 - **The official dollar rate reacts slowly.** Since November 2020, the moves of two days in a row have a correlation of 0.29: part of a shock only shows the next day. One-day dollar risk is probably a little understated.
-- **Breaches still cluster** for the dollar and the oil bill. The ensemble fails the independence test on both (p = 0.03 and 0.02), and in the 2008 crisis it broke the dollar limit 11 times for 4 expected.
+- **Breaches still cluster** for the dollar and the oil bill. The ensemble fails the independence test on both (p = 0.02 on both), and in the 2008 crisis it broke the dollar limit 11 times for 4 expected.
 - The official Brent series is published a few days late, so `tailrisk today` can be up to a week behind on Moroccan risks.
 - Bills are measured without the hedges, stocks or price clauses a real company may have.
 - The VIX-only rule was first added as a check on US data, after seeing the main results. The models, the ensemble and their settings were fixed on US data and were not changed for Morocco.
