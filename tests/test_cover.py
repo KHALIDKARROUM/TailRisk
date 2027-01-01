@@ -62,8 +62,3 @@ def test_a_bad_percentage_is_refused(run, text, capsys):
     with pytest.raises(SystemExit):
         run("SPY=-1", f"--cover={text}")
     assert "--cover" in capsys.readouterr().err
-
-
-def test_a_mix_is_announced_as_too_low(run):
-    assert "can be too low" in run("SPY=-0.4,GLD=-0.6")
-    assert "can be too low" not in run("SPY=-1")

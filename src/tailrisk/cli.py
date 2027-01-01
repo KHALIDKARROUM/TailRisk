@@ -189,8 +189,6 @@ def cmd_today(args: argparse.Namespace) -> None:
     if record is None:
         print(periods.to_string())
         print("These limits were not tested on this position.")
-        if len(weights) > 1:
-            print("For a mix they can be too low, because its weights are reset every day.")
     else:
         rate = record["var99_breach_rate"]
         print(periods.assign(**{"VaR 99% broken": rate.map("{:.1%}".format)}).to_string())

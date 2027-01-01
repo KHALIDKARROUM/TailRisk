@@ -105,7 +105,9 @@ The reading: volatility models that learn from the asset's own past carry over f
 
 30 and 90 calendar days are 21 and 63 trading days. The position is set on the first day and left alone.
 
-This is exact for a position in one asset, as in all the tests. A mix is simulated as one basket whose weights are reset every day, so its large losses over 30 and 90 days come out too low.
+In a mix, each asset has its own model. All of them replay the same past days, path by path, which keeps the way they move together, and their losses are added at the end. Simulating the mix as one basket would reset its weights every day and hide a part of its large losses.
+
+`tailrisk horizons` only tests positions in one asset. Three mixes were checked apart, from 2007 to 2026: 40% dollar and 60% oil (bills), half dollar bill and half Maroc Telecom shares, and 20% dollar, 50% oil (bills) and 30% Maroc Telecom shares. The 99% limit was broken 1.2% to 1.3% of the time over 30 days and 0.8% to 1.5% over 90 days, and none fails the test below. This is not a proof that the method is better than one basket: the basket also passes, and the gap between their scores could be luck (p = 0.29 or more). It is used because it measures the position as it is held.
 
 **Three methods**
 

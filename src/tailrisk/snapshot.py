@@ -10,7 +10,7 @@ import pandas as pd
 
 from tailrisk.data import portfolio_returns
 from tailrisk.evaluation import CRISES
-from tailrisk.horizon import direction, next_periods
+from tailrisk.horizon import next_periods
 from tailrisk.models import (
     ENSEMBLE_MEMBERS,
     EWMA_DECAY,
@@ -80,7 +80,7 @@ def take_snapshot(prices: pd.DataFrame, weights: Mapping[str, float]) -> Snapsho
     return Snapshot(
         as_of=prices.index[-1],
         forecasts=table,
-        periods=next_periods(returns, direction(weights)),
+        periods=next_periods(assets, weights),
         contributions=risk_contributions(history, weights),
         stress=stress_replay(history, weights),
     )

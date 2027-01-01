@@ -193,7 +193,7 @@ The formulas and references are in [docs/method.md](docs/method.md).
 - **The 30 and 90 day limits of the dollar are too low**, and the 90-day test is weak for every risk ([details](docs/method.md#8-risk-over-30-and-90-days)).
 - **Breaches still cluster** for the dollar and the oil bill. The ensemble fails the independence test on both (p = 0.02 on both), and in the 2008 crisis it broke the dollar limit 11 times for 4 expected.
 - The official Brent series is published a few days late, so `tailrisk today` can be up to a week behind on Moroccan risks.
-- **The 30 and 90 day limits of a mix can be too low.** They are computed as if its weights were reset every day, which hides a part of large losses. At the end of 2026, `"USD=-0.4,BRENT=-0.6"` shows 672,952 dirhams over 90 days for a bill of one million, less than its oil part alone (781,186). The four positions in the tables hold one asset each, so they are not affected.
+- The published 30 and 90 day tests cover positions in one asset only. Three mixes were checked apart and passed ([details](docs/method.md#8-risk-over-30-and-90-days)), but a mix with a large dollar bill keeps the weakness of the dollar.
 - `--cover` assumes that a part of the bill is fixed at today's price. It leaves out the cost of the cover, and the stocks or price clauses a real company may have.
 - The VIX-only rule was first added as a check on US data, after seeing the main results. The models, the ensemble and their settings were fixed on US data and were not changed for Morocco.
 - Capital follows the Basel 2.5 VaR formula in a simplified form (daily multiplier, square-root-of-time scaling, no stressed VaR).

@@ -4,6 +4,7 @@ import pytest
 from conftest import simulate_garch
 
 from tailrisk.cli import main
+from tailrisk.data import BOOKS, Book
 from tailrisk.evaluation import diebold_mariano, kupiec, overlap_test
 from tailrisk.garch import GarchParams
 from tailrisk.horizon import (
@@ -15,12 +16,14 @@ from tailrisk.horizon import (
     log_gains,
     next_periods,
     period_loss,
+    position_losses,
     realised_losses,
     run_horizons,
     simulate_gains,
 )
 from tailrisk.models import COLUMNS
 
+MIX = {"OIL": -0.6, "SHARE": 0.4}
 FLAT = GarchParams(omega=1.0, alpha=0.0, gamma=0.0, beta=0.0, nu=8.0, loglik=0.0)
 
 
@@ -70,12 +73,36 @@ def test_no_forecast_knows_the_future():
         assert not np.allclose(clean[:, known:], tampered[:, known:])
 
 
+def two_assets(n):
+    """Two linked assets: their daily returns have a correlation of about 0.8."""
+    oil, other = simulate_garch(n, seed=6) / 100, simulate_garch(n, seed=7) / 100
+    return pd.DataFrame({"OIL": oil, "SHARE": 0.8 * oil + 0.6 * other})
+
+
+def test_a_mix_is_left_alone_on_every_path():
+    assets = two_assets(803)
+    mix = position_losses(assets, MIX, 800, 803)
+    oil = position_losses(assets, {"OIL": -1.0}, 800, 803)
+    share = position_losses(assets, {"SHARE": 1.0}, 800, 803)
+    for both, a, b in zip(mix, oil, share, strict=True):
+        for j in range(len(HORIZONS)):
+            np.testing.assert_allclose(both[j], 0.6 * a[j] + 0.4 * b[j])
+
+
+def test_linked_assets_stay_linked():
+    assets = two_assets(1501)
+    expected = assets.corr().iloc[0, 1]
+    (oil,) = position_losses(assets, {"OIL": 1.0}, 1500, 1501)
+    (share,) = position_losses(assets, {"SHARE": 1.0}, 1500, 1501)
+    for a, b in zip(oil, share, strict=True):
+        assert np.corrcoef(a, b)[0, 1] == pytest.approx(expected, abs=0.1)
+
+
 def test_next_periods_never_reads_the_day_it_forecasts():
-    returns = pd.Series(simulate_garch(801, seed=6) / 100)
-    table = next_periods(returns, 1)
-    changed = returns.copy()
+    table = next_periods(two_assets(801), MIX)
+    changed = two_assets(801)
     changed.iloc[-1] = -0.3
-    pd.testing.assert_frame_equal(table, next_periods(changed, 1))
+    pd.testing.assert_frame_equal(table, next_periods(changed, MIX))
     assert list(table.index) == list(HORIZONS) and list(table.columns) == COLUMNS
     assert (table.loc["90 days"] > table.loc["30 days"]).all()
     assert (table["es975"] >= table["var975"]).all()
@@ -116,6 +143,13 @@ def test_run_horizons_scores_every_method(prices):
     assert table[["var99_p", "var975_p", "fz_loss"]].notna().all().all()
     with pytest.raises(ValueError, match="run the backtest again"):
         run_horizons({"us": prices}, forecasts.iloc[1:], ["us_equity"], n_jobs=1)
+
+
+def test_run_horizons_refuses_a_mix(prices, monkeypatch):
+    mix = Book("Mix", "us", "USD", {"SPY": 0.6, "TLT": 0.4}, "")
+    monkeypatch.setitem(BOOKS, "mix", mix)
+    with pytest.raises(ValueError, match="mix is a mix: only positions in one asset"):
+        run_horizons({"us": prices}, pd.DataFrame(), ["mix"], n_jobs=1)
 
 
 def test_today_shows_the_track_record(tmp_path, monkeypatch, prices, capsys):
