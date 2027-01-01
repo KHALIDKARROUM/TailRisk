@@ -44,6 +44,9 @@ section.card { margin-top: 12px; }
   color: var(--ink-2); }
 .legend span { display: inline-flex; align-items: center; gap: 7px; }
 .key { width: 16px; height: 0; border-top: 2px solid; }
+.key.band { width: 22px; height: 9px; border: 0; border-radius: 4px; background: var(--quiet);
+  opacity: 0.45; }
+.key.dash { border-top: 1.5px dashed var(--ink-2); }
 .key.dot { width: 9px; height: 9px; border: 0; border-radius: 50%; background: var(--critical); }
 .plot { position: relative; }
 .plot svg { display: block; width: 100%; height: auto; touch-action: pan-y; }
@@ -62,6 +65,15 @@ th { font-weight: 500; font-size: 13px; color: var(--ink-2); vertical-align: bot
 th:first-child, td:first-child { text-align: left; padding-left: 0; }
 tr.on td { background: var(--wash); }
 tr.on td:first-child { font-weight: 600; padding-left: 8px; }
+#horizonTable :is(th, td):nth-child(2) { text-align: left; white-space: normal; min-width: 104px; }
+#horizonTable tr:nth-child(3n) td { border-bottom-color: var(--quiet); }
+#horizonTable svg { display: block; margin-left: auto; }
+#horizonTable text { fill: var(--ink-2); font-size: 12px; }
+@media (max-width: 600px) {
+  #horizonTable :is(th, td) { padding-inline: 7px; }
+  #horizonTable :is(th, td):first-child { padding-left: 0; }
+  #horizonTable th { white-space: normal; }
+}
 .verdict { display: inline-flex; align-items: center; gap: 6px; }
 .verdict::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--c); }
 details { margin-top: 12px; }
@@ -76,7 +88,8 @@ footer { margin-top: 28px; }
   <p class="lede">The dollar, oil and shares can each cost a Moroccan company dearly in one day. Eight
   models set a daily loss limit in dirhams from <span id="span"></span>, using only what was known the
   evening before. A 99% limit should be broken on 1 day in 100. Pick a risk, a model and a crisis to
-  see who kept the promise.</p>
+  see who kept the promise.<span id="later"> Bills are often paid later, so see also the
+  <a href="#horizons">risk over 30 and 90 days</a>.</span></p>
 </header>
 
 <div class="filters">
@@ -114,6 +127,25 @@ footer { margin-top: 28px; }
   independence test. Shortfall size: McNeil-Frey test at 97.5%. "Fails" means p below 0.05. Capital
   follows the Basel 2.5 VaR formula, as a share of the position. "Best set" is the 90% model
   confidence set on the joint VaR-ES loss.</p>
+</section>
+
+<section class="card" id="horizons">
+  <h2>Risk over 30 and 90 days</h2>
+  <p class="note">How often the loss of a whole period went over its 99% limit, if nothing is done
+  meanwhile. It should be 1%. Full sample: the period and model filters do not apply here.</p>
+  <p id="horizonResult" style="margin-top:10px"></p>
+  <div class="legend">
+    <span><i class="key dot" style="background:var(--good)"></i>Limit broken (passes)</span>
+    <span><i class="key dot"></i>Limit broken (fails)</span>
+    <span><i class="key band"></i>What luck alone can give (95%)</span>
+    <span><i class="key dash"></i>1% target</span>
+  </div>
+  <div class="scroll"><table id="horizonTable"></table></div>
+  <p class="note" style="margin-top:12px" id="horizonNote"></p>
+  <p class="note">"Fails" means p below 0.05, in a test made for periods that overlap. The average
+  limit is a share of the position.
+  <a href="https://github.com/KHALIDKARROUM/TailRisk/blob/main/docs/method.md#8-risk-over-30-and-90-days">Method
+  and limits</a></p>
 </section>
 
 <footer class="note">
@@ -253,6 +285,49 @@ function table(host, head, body, activeRow = -1) {
 const verdict = (p) => el("span", { class: "verdict", title: `p = ${p.toFixed(3)}`,
   style: `--c:var(--${p < 0.05 ? "critical" : "good"})` }, p < 0.05 ? "Fails" : "Passes");
 
+/* One row of the 30 and 90 day table: the breach rate against the target and the range of luck. */
+const TOP = Math.ceil(Math.max(0.02, ...D.horizons.map((r) => r.var99_breach_rate)) * 100 + 0.5) / 100;
+const RANGE = { width: 180, x: (v) => 8 + (v / TOP) * 164 };
+function rangeHead() {
+  const root = svg("svg", { width: RANGE.width, height: 16, "aria-hidden": "true" });
+  for (const v of [0, TOP]) {
+    root.append(svg("text", { x: RANGE.x(v), y: 12, "text-anchor": v ? "end" : "start" }, pct(v, 0)));
+  }
+  return root;
+}
+function rangeMark(r) {
+  const { x, width } = RANGE, fails = r.var99_p < 0.05;
+  const root = svg("svg", { width, height: 20, "aria-hidden": "true" });
+  root.append(svg("line", { x1: x(0), x2: x(TOP), y1: 10, y2: 10, stroke: "var(--line)" }));
+  root.append(svg("rect", { x: x(r.var99_luck_low), width: x(r.var99_luck_high) - x(r.var99_luck_low),
+    y: 5, height: 10, rx: 4, fill: "var(--quiet)", opacity: 0.45 }));
+  root.append(svg("line", { x1: x(0.01), x2: x(0.01), y1: 0, y2: 20, stroke: "var(--ink-2)",
+    "stroke-width": 1.5, "stroke-dasharray": "4 3" }));
+  root.append(svg("circle", { cx: x(r.var99_breach_rate), cy: 10, r: 5, stroke: "var(--surface)",
+    "stroke-width": 2, fill: `var(--${fails ? "critical" : "good"})` }));
+  return root;
+}
+function renderHorizons(portfolio) {
+  const rows = D.horizons.filter((r) => r.portfolio === portfolio);
+  $("horizons").hidden = $("later").hidden = !rows.length;
+  if (!rows.length) return;
+  const names = [...new Set(rows.map((r) => r.horizon))];
+  const used = `For this risk, the limits that TailRisk uses (${D.horizonMethods.gjr_paths})`;
+  const low = (r) => r.var99_p < 0.05 && r.var99_breach_rate > 0.01;
+  const tooLow = rows.filter((r) => r.method === "gjr_paths" && low(r)).map((r) => r.horizon);
+  const none = names.filter((h) => rows.every((r) => r.horizon !== h || r.var99_p < 0.05));
+  $("horizonResult").textContent = (tooLow.length
+    ? `${used} were too low over ${tooLow.join(" and ")}. Losses can be larger.`
+    : `${used} passed the test over ${names.join(" and ")}.`)
+    + (none.length ? ` Over ${none.join(" and ")}, no method passed.` : "");
+  table($("horizonTable"), ["Horizon", "Method", "Limit broken", "Test", rangeHead(), "Luck alone", "Average limit"],
+    rows.map((r) => [r.horizon, D.horizonMethods[r.method], pct(r.var99_breach_rate), verdict(r.var99_p),
+      rangeMark(r), `${pct(r.var99_luck_low)} to ${pct(r.var99_luck_high)}`, pct(r.avg_var99)]));
+  const last = rows.at(-1);
+  $("horizonNote").textContent = `The test over ${last.horizon} is weak: the sample holds only `
+    + `${last.separate_periods} separate periods, so it only catches large errors.`;
+}
+
 function render() {
   const P = D.portfolios[$("portfolio").value], id = $("model").value;
   const M = P.models[id], HS = P.models.hist_sim, isHS = id === "hist_sim";
@@ -321,6 +396,7 @@ function render() {
     rows.map((r) => [D.models[r.model], String(r.breaches), r.expected.toFixed(0), verdict(r.kupiec_p),
       verdict(r.independence_p), verdict(r.es_p), pct(r.red), pct(r.avg_capital), r.mcs_p >= 0.1 ? "Yes" : "No"]),
     rows.findIndex((r) => r.model === id));
+  renderHorizons($("portfolio").value);
 }
 for (const id of ["period", "portfolio", "model"]) $(id).addEventListener("change", render);
 let width = innerWidth;

@@ -19,6 +19,7 @@ from scipy.stats import binom
 from tailrisk.backtest import select
 from tailrisk.data import BOOKS
 from tailrisk.evaluation import CRISES, ZONE_WINDOW, rolling_breaches
+from tailrisk.horizon import METHODS
 from tailrisk.models import MODELS
 
 # Two shocks that Moroccan importers remember, one per currency and commodity risk.
@@ -183,6 +184,23 @@ def dashboard_data(forecasts: pd.DataFrame, summary: pd.DataFrame) -> dict:
     }
 
 
+def horizon_data(table: pd.DataFrame | None) -> dict:
+    """The 30 and 90 day tests. Without results, the page hides this section."""
+    columns = [
+        "portfolio",
+        "horizon",
+        "method",
+        "separate_periods",
+        "var99_breach_rate",
+        "var99_p",
+        "var99_luck_low",
+        "var99_luck_high",
+        "avg_var99",
+    ]
+    rows = [] if table is None else json.loads(table[columns].to_json(orient="records"))
+    return {"horizonMethods": METHODS, "horizons": rows}
+
+
 def build_report(forecasts: pd.DataFrame, results: Path, docs: Path) -> list[Path]:
     summary = pd.read_csv(results / "summary.csv")
     images = docs / "img"
@@ -190,7 +208,9 @@ def build_report(forecasts: pd.DataFrame, results: Path, docs: Path) -> list[Pat
     crisis_chart(forecasts, images / "crises.png")
     breach_chart(summary, images / "breach_rates.png")
     template = files("tailrisk").joinpath("dashboard.html").read_text(encoding="utf-8")
-    payload = json.dumps(dashboard_data(forecasts, summary), separators=(",", ":"))
+    horizons = results / "horizons.csv"
+    later = horizon_data(pd.read_csv(horizons) if horizons.exists() else None)
+    payload = json.dumps(dashboard_data(forecasts, summary) | later, separators=(",", ":"))
     page = docs / "index.html"
     page.write_text(template.replace("__DATA__", payload), encoding="utf-8", newline="\n")
     return [images / "crises.png", images / "breach_rates.png", page]
