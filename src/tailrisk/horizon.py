@@ -10,7 +10,7 @@ trading days that start at ``t`` and uses information up to the close of ``t - 1
 from __future__ import annotations
 
 import os
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 
 import numpy as np
 import pandas as pd
@@ -86,10 +86,14 @@ def _tail_row(losses: np.ndarray) -> tuple[float, float, float]:
     return (empirical_tail(losses, VAR_LEVEL)[0], *empirical_tail(losses, ES_LEVEL))
 
 
-def garch_paths(
+def path_losses(
     gains: np.ndarray, first: int, last: int, side: int, block: int = BLOCK
-) -> np.ndarray:
-    """Forecasts at ``first .. last - 1`` from one fit on earlier data: (horizon, date, column)."""
+) -> Iterator[list[np.ndarray]]:
+    """Simulated losses at ``first .. last - 1`` from one fit on earlier data, by horizon.
+
+    The random days depend on the date only. Two assets with the same history therefore replay the
+    same past days, path by path, which keeps the way they move together.
+    """
     low = max(0, first - MAX_WINDOW)
     x = gains[low:last] - gains[low:first].mean()
     train = x[: first - low]
@@ -98,13 +102,20 @@ def garch_paths(
     shocks = train / np.sqrt(variance[: len(train)])
     shocks = shocks - shocks.mean()
     days = list(HORIZONS.values())
-    out = np.empty((len(days), last - first, len(COLUMNS)))
-    for i, t in enumerate(range(first, last)):
+    for t in range(first, last):
         rng = np.random.default_rng([SEED, t])
         totals = simulate_gains(shocks, variance[t - low], p, days, rng, block)
-        for j, total in enumerate(totals):
-            out[j, i] = _tail_row(period_loss(total, side))
-    return out
+        yield [period_loss(total, side) for total in totals]
+
+
+def garch_paths(
+    gains: np.ndarray, first: int, last: int, side: int, block: int = BLOCK
+) -> np.ndarray:
+    """Forecasts at ``first .. last - 1`` from one fit on earlier data: (horizon, date, column)."""
+    rows = [
+        [_tail_row(x) for x in losses] for losses in path_losses(gains, first, last, side, block)
+    ]
+    return np.array(rows).transpose(1, 0, 2)
 
 
 def historical_periods(gains: np.ndarray, days: int, side: int, start: int) -> np.ndarray:
@@ -115,11 +126,29 @@ def historical_periods(gains: np.ndarray, days: int, side: int, start: int) -> n
     )
 
 
-def next_periods(returns: pd.Series, side: int) -> pd.DataFrame:
-    """Risk over each horizon from the last date of ``returns``, which is not read."""
-    t = len(returns) - 1
-    rows = garch_paths(log_gains(returns, side), t, t + 1, side)[:, 0]
-    return pd.DataFrame(rows, index=list(HORIZONS), columns=COLUMNS)
+def position_losses(
+    assets: pd.DataFrame, weights: Mapping[str, float], first: int, last: int
+) -> Iterator[list[np.ndarray]]:
+    """Simulated losses of a position that is set on the first day and left alone.
+
+    Each asset has its own model, and the losses are added path by path. Simulating the mix as one
+    series would reset its weights every day and hide a part of its large losses.
+    """
+    parts = []
+    for asset, weight in weights.items():
+        side = direction({asset: weight})
+        gains = log_gains(side * assets[asset], side)
+        parts.append((abs(weight), path_losses(gains, first, last, side)))
+    for _ in range(first, last):
+        losses = [[size * x for x in next(paths)] for size, paths in parts]
+        yield [sum(by_asset) for by_asset in zip(*losses, strict=True)]
+
+
+def next_periods(assets: pd.DataFrame, weights: Mapping[str, float]) -> pd.DataFrame:
+    """Risk over each horizon from the last date of ``assets``, which is not read."""
+    t = len(assets) - 1
+    (losses,) = position_losses(assets, weights, t, t + 1)
+    return pd.DataFrame([_tail_row(x) for x in losses], index=list(HORIZONS), columns=COLUMNS)
 
 
 def run_horizons(
@@ -132,6 +161,8 @@ def run_horizons(
     gains, sides, index, tasks, owners = {}, {}, {}, [], []
     for name in books:
         book = BOOKS[name]
+        if len(book.weights) > 1:
+            raise ValueError(f"{name} is a mix: only positions in one asset can be tested here")
         returns = portfolio_returns(split_inputs(markets[book.market])[0], book.weights)
         sides[name], index[name] = direction(book.weights), returns.index
         gains[name] = log_gains(returns, sides[name])
