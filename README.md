@@ -123,6 +123,32 @@ Tariff shock                    9.4%        0.0%     -0.7%
 
 In this example, a company that owes one million dirhams' worth of dollars has about 1 chance in 100 of paying over 7,661 dirhams more after one day. If it pays in 90 days, the model says 78,501, but this limit was broken 4.6% of the time in the past instead of 1%.
 
+To see what a cover changes, for example a forward contract on half of the bill:
+
+```bash
+tailrisk today dollar_bill --value 1000000 --cover 50
+```
+
+```text
+With 50% of the bill covered at today's price
+         VaR 99%         ES 97.5%
+         Without    With  Without    With
+Next day   7,661   3,830    7,925   3,963
+30 days   44,989  22,495   45,906  22,953
+90 days   78,501  39,251   79,614  39,807
+
+Total gain in past crises
+                          Without   With
+Global financial crisis     -4.1%  -2.0%
+Euro crisis, US downgrade   -9.6%  -4.8%
+COVID-19 crash              -0.9%  -0.4%
+Inflation and rate shock   -13.0%  -6.5%
+Tariff shock                 9.4%   4.7%
+Cover removes the gains too. Its cost is not included: compare with your bank's price.
+```
+
+What is not covered keeps the same risk, on a smaller bill. The cover also gives up half of the gains when the dollar falls, as in 2025, and it has a price that TailRisk does not know.
+
 `oil_bill`, `maroc_telecom` and `us_equity` work too, and so does a mix such as `"USD=-0.4,BRENT=-0.6"`. A negative weight is a bill to pay.
 
 To reproduce the study (about five minutes on 12 cores):
@@ -167,7 +193,8 @@ The formulas and references are in [docs/method.md](docs/method.md).
 - **The 30 and 90 day limits of the dollar are too low**, and the 90-day test is weak for every risk ([details](docs/method.md#8-risk-over-30-and-90-days)).
 - **Breaches still cluster** for the dollar and the oil bill. The ensemble fails the independence test on both (p = 0.02 on both), and in the 2008 crisis it broke the dollar limit 11 times for 4 expected.
 - The official Brent series is published a few days late, so `tailrisk today` can be up to a week behind on Moroccan risks.
-- Bills are measured without the hedges, stocks or price clauses a real company may have.
+- **The 30 and 90 day limits of a mix can be too low.** They are computed as if its weights were reset every day, which hides a part of large losses. At the end of 2026, `"USD=-0.4,BRENT=-0.6"` shows 672,952 dirhams over 90 days for a bill of one million, less than its oil part alone (781,186). The four positions in the tables hold one asset each, so they are not affected.
+- `--cover` assumes that a part of the bill is fixed at today's price. It leaves out the cost of the cover, and the stocks or price clauses a real company may have.
 - The VIX-only rule was first added as a check on US data, after seeing the main results. The models, the ensemble and their settings were fixed on US data and were not changed for Morocco.
 - Capital follows the Basel 2.5 VaR formula in a simplified form (daily multiplier, square-root-of-time scaling, no stressed VaR).
 - Prices are not included in this repository.

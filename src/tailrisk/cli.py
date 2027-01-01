@@ -7,6 +7,7 @@ import sys
 import warnings
 from collections.abc import Mapping
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pandas as pd
 
@@ -19,6 +20,9 @@ from tailrisk.data import (
     load_markets,
 )
 from tailrisk.models import MODELS
+
+if TYPE_CHECKING:
+    from tailrisk.snapshot import Snapshot
 
 FORECASTS = Path("data/forecasts.parquet")
 RESULTS = Path("results")
@@ -122,6 +126,32 @@ def parse_position(text: str) -> tuple[str, str, Mapping[str, float]]:
     )
 
 
+def percent(text: str) -> float:
+    """``50`` or ``50%`` to 0.5."""
+    share = float(text.strip().removesuffix("%")) / 100
+    if not 0 <= share <= 1:
+        raise argparse.ArgumentTypeError("must be between 0 and 100")
+    return share
+
+
+def _print_cover(snap: Snapshot, cover: float, value: float) -> None:
+    """The bill with and without cover. The rest is the same bill, only smaller, so it scales."""
+
+    def compare(without: pd.Series) -> pd.DataFrame:
+        return pd.DataFrame({"Without": without, "With": without * (1 - cover)})
+
+    def risk(column: str) -> pd.DataFrame:
+        next_day = pd.Series({"Next day": snap.forecasts.loc["ensemble", column]})
+        return compare(pd.concat([next_day, snap.periods[column]]) * value)
+
+    print(f"\nWith {100 * cover:g}% of the bill covered at today's price")
+    table = pd.concat({"VaR 99%": risk("var99"), "ES 97.5%": risk("es975")}, axis=1)
+    print(table.map("{:,.0f}".format).to_string())
+    print("\nTotal gain in past crises")
+    print(compare(snap.stress["total_gain"]).map("{:.1%}".format).to_string())
+    print("Cover removes the gains too. Its cost is not included: compare with your bank's price.")
+
+
 def _track_record(weights: Mapping[str, float]) -> pd.DataFrame | None:
     """How the 30 and 90 day limits did in the backtest, if this position was tested."""
     tested = [name for name, book in BOOKS.items() if book.weights == weights]
@@ -137,6 +167,8 @@ def cmd_today(args: argparse.Namespace) -> None:
     from tailrisk.snapshot import take_snapshot
 
     market, currency, weights = parse_position(args.position)
+    if args.cover is not None and max(weights.values()) >= 0:
+        raise SystemExit("--cover is for bills: every weight must be negative")
     try:
         snap = take_snapshot(load_markets([market])[market], weights)
     except ValueError as error:
@@ -157,6 +189,8 @@ def cmd_today(args: argparse.Namespace) -> None:
     if record is None:
         print(periods.to_string())
         print("These limits were not tested on this position.")
+        if len(weights) > 1:
+            print("For a mix they can be too low, because its weights are reset every day.")
     else:
         rate = record["var99_breach_rate"]
         print(periods.assign(**{"VaR 99% broken": rate.map("{:.1%}".format)}).to_string())
@@ -172,6 +206,8 @@ def cmd_today(args: argparse.Namespace) -> None:
     print("\nThe same position in past crises")
     stress = snap.stress.set_axis(["Total gain", "Worst point", "Worst day"], axis=1)
     print(stress.map("{:.1%}".format).to_string())
+    if args.cover is not None:
+        _print_cover(snap, args.cover, args.value)
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -202,6 +238,7 @@ def main(argv: list[str] | None = None) -> None:
         help=f"{', '.join(BOOKS)}, or a mix such as USD=-0.4,BRENT=-0.6",
     )
     p.add_argument("--value", type=float, default=1_000_000, help="value of the position")
+    p.add_argument("--cover", type=percent, help="share of a bill covered, in percent, such as 50")
     p.set_defaults(run=cmd_today)
 
     args = parser.parse_args(argv)
