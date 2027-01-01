@@ -83,6 +83,14 @@ def cmd_robustness(args: argparse.Namespace) -> None:
     print(table.round(3).to_string(index=False))
 
 
+def cmd_horizons(args: argparse.Namespace) -> None:
+    from tailrisk.horizon import run_horizons
+
+    table = run_horizons(load_markets(), pd.read_parquet(FORECASTS), n_jobs=args.jobs)
+    _write(table, "horizons.csv")
+    print(table.round(3).to_string(index=False))
+
+
 def cmd_report(args: argparse.Namespace) -> None:
     from tailrisk.report import build_report
 
@@ -114,6 +122,17 @@ def parse_position(text: str) -> tuple[str, str, Mapping[str, float]]:
     )
 
 
+def _track_record(weights: Mapping[str, float]) -> pd.DataFrame | None:
+    """How the 30 and 90 day limits did in the backtest, if this position was tested."""
+    tested = [name for name, book in BOOKS.items() if book.weights == weights]
+    path = RESULTS / "horizons.csv"
+    if not tested or not path.exists():
+        return None
+    table = pd.read_csv(path)
+    mine = (table["portfolio"] == tested[0]) & (table["method"] == "gjr_paths")
+    return table[mine].set_index("horizon")
+
+
 def cmd_today(args: argparse.Namespace) -> None:
     from tailrisk.snapshot import take_snapshot
 
@@ -127,9 +146,26 @@ def cmd_today(args: argparse.Namespace) -> None:
     if age > OLD_AFTER:
         print(f"These prices are {age} days old. Run `tailrisk data` to update them.")
     print(f"Position value {args.value:,.0f} {currency}\n")
-    table = (snap.forecasts * args.value).rename(index=MODELS)
-    table.columns = ["VaR 99%", "VaR 97.5%", "ES 97.5%"]
-    print(table.map("{:,.0f}".format).to_string())
+
+    def amounts(table: pd.DataFrame) -> pd.DataFrame:
+        names = ["VaR 99%", "VaR 97.5%", "ES 97.5%"]
+        return (table * args.value).set_axis(names, axis=1).map("{:,.0f}".format)
+
+    print(amounts(snap.forecasts.rename(index=MODELS)).to_string())
+    print("\nOver a longer period, if nothing is done meanwhile")
+    periods, record = amounts(snap.periods), _track_record(weights)
+    if record is None:
+        print(periods.to_string())
+        print("These limits were not tested on this position.")
+    else:
+        rate = record["var99_breach_rate"]
+        print(periods.assign(**{"VaR 99% broken": rate.map("{:.1%}".format)}).to_string())
+        print("The last column is the past test. It should be close to 1%.")
+        failed = record.index[(record["var99_p"] < 0.05) & (rate > 0.01)]
+        if len(failed):
+            print(
+                f"Warning: too low in the past over {' and '.join(failed)}. Losses can be larger."
+            )
     if len(weights) > 1:
         print("\nWhere the risk comes from")
         print(snap.contributions.sort_values(ascending=False).map("{:.1%}".format).to_string())
@@ -149,6 +185,7 @@ def main(argv: list[str] | None = None) -> None:
     for name, run, text in (
         ("backtest", cmd_backtest, "walk every model forward and score it"),
         ("robustness", cmd_robustness, "re-run with other seeds, windows and inputs"),
+        ("horizons", cmd_horizons, "test the risk over 30 and 90 days"),
     ):
         p = sub.add_parser(name, help=text)
         p.add_argument("--jobs", type=int, help="worker processes (default: CPU count minus 4)")

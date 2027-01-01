@@ -40,7 +40,26 @@ Each model sets a daily loss limit (Value-at-Risk at 99%) that should be broken 
 
 ![Breach rate of each model on the four risks](docs/img/breach_rates.png)
 
-Full tables: [summary](results/summary.csv), [crises](results/crises.csv), [pairwise tests](results/pairwise.csv), [robustness](results/robustness.csv).
+### Over 30 and 90 days
+
+A company often pays its bills after 30 or 90 days, not the next morning. Share of periods in which the loss went over the 99% limit, which should be 1%:
+
+| Horizon | Method | Dollar bill | Oil bill | Maroc Telecom | US equity |
+|---|---|---:|---:|---:|---:|
+| 30 days | One-day limit x square root of time | 3.2% ✗ | 1.2% | 0.4% | 0.9% |
+| 30 days | Historical simulation | 1.8% | 1.7% | 1.5% | 1.8% |
+| 30 days | **GJR-GARCH paths** | **2.4% ✗** | **1.2%** | **1.1%** | **0.8%** |
+| 90 days | One-day limit x square root of time | 6.9% ✗ | 2.1% | 0.1% | 1.5% |
+| 90 days | Historical simulation | 3.9% ✗ | 2.5% | 1.7% | 3.5% ✗ |
+| 90 days | **GJR-GARCH paths** | **4.6% ✗** | **1.5%** | **0.7%** | **1.1%** |
+
+✗: too many to be bad luck, with a test made for periods that overlap.
+
+- **Simulated paths work for oil, Maroc Telecom and US equity**, at both horizons. Their average score is better than the square root rule everywhere, but the gap could still be luck (p between 0.05 and 0.94).
+- **No method is good enough for the dollar over 90 days.** Its moves follow each other in long trends, as in 2008, 2014 and 2022, so its risk grows faster than the square root of time. `tailrisk today` says so next to the figure.
+- **The 90-day test is weak.** 19 years hold only 76 separate periods of 90 days, and even a perfect model could break its limit up to 2.9% of the time. The test only catches large errors.
+
+Full tables: [summary](results/summary.csv), [crises](results/crises.csv), [pairwise tests](results/pairwise.csv), [robustness](results/robustness.csv), [30 and 90 days](results/horizons.csv).
 
 ## Dashboard
 
@@ -76,15 +95,22 @@ tailrisk today dollar_bill --value 1000000
 ```
 
 ```text
-Risk for the next trading day, data to 2026-12-15
+Risk for the next trading day, data to 2026-12-21
 Position value 1,000,000 MAD
 
                           VaR 99% VaR 97.5% ES 97.5%
-GJR-GARCH, Student-t        9,340     7,405    9,604
-GJR-GARCH, filtered HS      9,061     7,541    9,289
-GJR-GARCH, EVT tail         9,042     7,263    9,258
-LightGBM vol, filtered HS   9,590     7,903    9,985
-Ensemble                    9,258     7,528    9,534
+GJR-GARCH, Student-t        7,268     5,762    7,475
+GJR-GARCH, filtered HS      6,998     5,872    7,218
+GJR-GARCH, EVT tail         7,034     5,652    7,201
+LightGBM vol, filtered HS   9,344     7,764    9,806
+Ensemble                    7,661     6,263    7,925
+
+Over a longer period, if nothing is done meanwhile
+        VaR 99% VaR 97.5% ES 97.5% VaR 99% broken
+30 days  44,989    34,980   45,906           2.4%
+90 days  78,501    63,214   79,614           4.6%
+The last column is the past test. It should be close to 1%.
+Warning: too low in the past over 30 days and 90 days. Losses can be larger.
 
 The same position in past crises
                           Total gain Worst point Worst day
@@ -95,16 +121,17 @@ Inflation and rate shock      -13.0%      -19.5%     -1.5%
 Tariff shock                    9.4%        0.0%     -0.7%
 ```
 
-In this example, a company that owes one million dirhams' worth of dollars has about 1 chance in 100 of paying over 9,258 dirhams more after one day.
+In this example, a company that owes one million dirhams' worth of dollars has about 1 chance in 100 of paying over 7,661 dirhams more after one day. If it pays in 90 days, the model says 78,501, but this limit was broken 4.6% of the time in the past instead of 1%.
 
 `oil_bill`, `maroc_telecom` and `us_equity` work too, and so does a mix such as `"USD=-0.4,BRENT=-0.6"`. A negative weight is a bill to pay.
 
-To reproduce the study (about three minutes on 12 cores):
+To reproduce the study (about five minutes on 12 cores):
 
 ```bash
 tailrisk data --end 2026-12-22
 tailrisk backtest
 tailrisk robustness
+tailrisk horizons
 tailrisk report
 ```
 
@@ -122,7 +149,8 @@ The same data always gives the same results. LightGBM is sensitive, though: when
 | [`backtest.py`](src/tailrisk/backtest.py) | Parallel walk-forward (about 7,800 GARCH fits) |
 | [`evaluation.py`](src/tailrisk/evaluation.py) | Kupiec, Christoffersen, McNeil-Frey, Diebold-Mariano, model confidence set, Basel capital |
 | [`robustness.py`](src/tailrisk/robustness.py) | Other seeds, windows and inputs |
-| [`snapshot.py`](src/tailrisk/snapshot.py) | Next-day risk, risk contributions, cost of past crises |
+| [`horizon.py`](src/tailrisk/horizon.py) | Risk over 30 and 90 days, from simulated paths |
+| [`snapshot.py`](src/tailrisk/snapshot.py) | Risk from tomorrow to 90 days, risk contributions, cost of past crises |
 
 Three choices I would defend in a review:
 
@@ -136,6 +164,7 @@ The formulas and references are in [docs/method.md](docs/method.md).
 
 - **Maroc Telecom's Paris price is thin.** The median day went from about 119,000 shares traded in 2005 to 60 in 2026, and since 2024 the price has not moved on half of the days. Since 2022 the ensemble has broken its limit 18 times for 12.7 expected. The Casablanca price would be a better measure.
 - **The official dollar rate reacts slowly.** Since November 2020, the moves of two days in a row have a correlation of 0.29: part of a shock only shows the next day. One-day dollar risk is probably a little understated.
+- **The 30 and 90 day limits of the dollar are too low**, and the 90-day test is weak for every risk ([details](docs/method.md#8-risk-over-30-and-90-days)).
 - **Breaches still cluster** for the dollar and the oil bill. The ensemble fails the independence test on both (p = 0.02 on both), and in the 2008 crisis it broke the dollar limit 11 times for 4 expected.
 - The official Brent series is published a few days late, so `tailrisk today` can be up to a week behind on Moroccan risks.
 - Bills are measured without the hedges, stocks or price clauses a real company may have.
