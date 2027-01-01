@@ -63,7 +63,7 @@ Full tables: [summary](results/summary.csv), [crises](results/crises.csv), [pair
 
 ## Dashboard
 
-**[Open the live dashboard](https://khalidkarroum.github.io/TailRisk/)** to compare any model with historical simulation, by risk and by crisis. It is a single file with no server and no dependencies ([`docs/index.html`](docs/index.html)).
+**[Open the live dashboard](https://khalidkarroum.github.io/TailRisk/)** to compare any model with historical simulation, by risk and by crisis, and to see the tests over 30 and 90 days. It is a single file with no server and no dependencies ([`docs/index.html`](docs/index.html)).
 
 ## The data, and what I refused to use
 

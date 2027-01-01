@@ -8,8 +8,9 @@ import pytest
 
 from tailrisk.data import BOOKS
 from tailrisk.evaluation import evaluate
+from tailrisk.horizon import HORIZONS, METHODS
 from tailrisk.models import MODELS
-from tailrisk.report import build_report
+from tailrisk.report import build_report, horizon_data
 
 
 @pytest.fixture(scope="module")
@@ -35,6 +36,11 @@ def forecasts():
     return pd.concat(frames, names=["portfolio", "model", "date"])
 
 
+def page_data(page):
+    html = page.read_text(encoding="utf-8")
+    return json.loads(re.search(r'type="application/json">(.*?)</script>', html, re.S)[1])
+
+
 def test_evaluation_and_dashboard_agree(forecasts, tmp_path):
     result = evaluate(forecasts)
     assert len(result.summary) == len(BOOKS) * len(MODELS)
@@ -44,10 +50,24 @@ def test_evaluation_and_dashboard_agree(forecasts, tmp_path):
     result.summary.to_csv(tmp_path / "summary.csv", index=False)
     crises, rates, page = build_report(forecasts, tmp_path, tmp_path / "docs")
     assert matplotlib.image.imread(crises).size and matplotlib.image.imread(rates).size
-    html = page.read_text(encoding="utf-8")
-    data = json.loads(re.search(r'type="application/json">(.*?)</script>', html, re.S)[1])
+    data = page_data(page)
+    assert data["horizons"] == []  # `tailrisk horizons` has not run yet
     for row in result.summary.itertuples():
         book = data["portfolios"][row.portfolio]
         model = book["models"][row.model]
         assert len(model["hits"]) == row.breaches
         assert len(model["var"]) == len(book["dates"]) == row.days
+
+    # The 30 and 90 day results are added without touching the rest.
+    table = pd.DataFrame(
+        [(b, h, m) for b in BOOKS for h in HORIZONS for m in METHODS],
+        columns=["portfolio", "horizon", "method"],
+    ).assign(separate_periods=76, var99_p=0.0005, avg_var99=0.09)
+    table["var99_breach_rate"] = np.arange(len(table)) / 1000
+    table = table.assign(var99_luck_low=0.0002, var99_luck_high=0.0286)
+    table.to_csv(tmp_path / "horizons.csv", index=False)
+    later = page_data(build_report(forecasts, tmp_path, tmp_path / "docs")[2])
+    assert later == data | horizon_data(table)
+    shown = pd.DataFrame(later["horizons"])
+    pd.testing.assert_frame_equal(shown[table.columns], table)
+    assert set(shown["method"]) == set(later["horizonMethods"])
