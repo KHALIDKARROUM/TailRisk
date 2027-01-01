@@ -58,6 +58,12 @@ Full tables: [summary](results/summary.csv), [crises](results/crises.csv), [pair
 - **Yahoo's Maroc Telecom dividends are wrong twice.** It converts every past dividend at today's euro rate, so its history changes every day. Since 2021, it also dates them two trading days before the price really falls, which creates a false gain and then a false loss. The code uses the real amounts in dirhams and the real dates ([list](src/tailrisk/data.py)), and [tests](tests/test_data.py) cover them.
 - **No Casablanca Stock Exchange prices.** Only three years are free, older data is sold, and the terms forbid republishing. A 19-year test on the MASI needs a licence.
 
+### When a source is down
+
+- **Dirham rates**: if the Bank of Italy does not answer, the code reads a copy of the same rates from [Frankfurter](https://frankfurter.dev/) and says so. The copy has the same days, and its daily moves differ by 0.015% at most, because of rounding ([details](docs/method.md#2-data)). Rebuilt with the copy and four more days of data, the ensemble still has the best score on the three Moroccan risks. Counts move by up to three breaches, and historical simulation now fails the Kupiec test on the dollar (p = 0.038, against 0.051).
+- **Brent and Yahoo**: there is no second source. The prices saved earlier are kept, and `tailrisk data` says which source failed and ends with an error.
+- Each market is saved on its own, so a problem in Morocco does not block the US reference, and the reverse.
+
 ## Quick start
 
 ```bash
@@ -65,7 +71,7 @@ git clone https://github.com/KHALIDKARROUM/TailRisk.git
 cd TailRisk
 pip install -e ".[dev]"
 
-tailrisk data          # download prices (under a minute)
+tailrisk data          # download prices (one or two minutes)
 tailrisk today dollar_bill --value 1000000
 ```
 
@@ -108,7 +114,7 @@ The same data always gives the same results. LightGBM is sensitive, though: when
 
 | Module | Role |
 |---|---|
-| [`sources.py`](src/tailrisk/sources.py) | Downloads from the Bank of Italy, FRED and Yahoo |
+| [`sources.py`](src/tailrisk/sources.py) | Downloads from the Bank of Italy (or its copy), FRED and Yahoo |
 | [`data.py`](src/tailrisk/data.py) | The four risks, conversion to dirhams, data checks |
 | [`garch.py`](src/tailrisk/garch.py) | GJR-GARCH maximum likelihood, written from scratch and checked against the `arch` package |
 | [`tails.py`](src/tailrisk/tails.py) | Normal, Student-t, empirical and generalised Pareto tails |
