@@ -105,6 +105,8 @@ The reading: volatility models that learn from the asset's own past carry over f
 
 30 and 90 calendar days are 21 and 63 trading days. The position is set on the first day and left alone.
 
+This is exact for a position in one asset, as in all the tests. A mix is simulated as one basket whose weights are reset every day, so its large losses over 30 and 90 days come out too low.
+
 **Three methods**
 
 - *Square root of time*: the one-day limit of the ensemble, multiplied by $\sqrt{21}$ or $\sqrt{63}$. This is the Basel shortcut, and the reference to beat.
