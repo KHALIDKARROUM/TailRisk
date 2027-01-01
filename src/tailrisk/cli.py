@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import argparse
+import sys
+import warnings
 from collections.abc import Mapping
 from pathlib import Path
 
@@ -20,6 +22,7 @@ from tailrisk.models import MODELS
 
 FORECASTS = Path("data/forecasts.parquet")
 RESULTS = Path("results")
+OLD_AFTER = 14  # days; the official Brent price alone can be a week late
 
 
 def _write(frame: pd.DataFrame, name: str) -> None:
@@ -28,10 +31,24 @@ def _write(frame: pd.DataFrame, name: str) -> None:
 
 
 def cmd_data(args: argparse.Namespace) -> None:
-    for name, prices in download_markets(end=args.end).items():
+    with warnings.catch_warnings():
+        warnings.showwarning = lambda text, *_: print(f"note: {text}", file=sys.stderr)
+        updated, failed = download_markets(end=args.end)
+    for name, prices in updated.items():
         first, last = prices.index[0], prices.index[-1]
         print(f"{name:8} {len(prices):,} days, {first:%Y-%m-%d} to {last:%Y-%m-%d}")
-    print(f"cached in {CACHE.as_posix()}/")
+    if updated:
+        print(f"cached in {CACHE.as_posix()}/")
+    lines = []
+    for name, reason in failed.items():
+        if (CACHE / f"{name}.parquet").exists():
+            last = load_markets([name])[name].index[-1]
+            kept = f"The prices saved earlier are kept, to {last:%Y-%m-%d}."
+        else:
+            kept = "No prices were saved earlier, so its positions cannot be measured yet."
+        lines.append(f"{name:8} not updated: {reason}. {kept}")
+    if lines:
+        raise SystemExit("\n".join(lines))
 
 
 def cmd_backtest(args: argparse.Namespace) -> None:
@@ -102,10 +119,13 @@ def cmd_today(args: argparse.Namespace) -> None:
 
     market, currency, weights = parse_position(args.position)
     try:
-        snap = take_snapshot(load_markets()[market], weights)
+        snap = take_snapshot(load_markets([market])[market], weights)
     except ValueError as error:
         raise SystemExit(str(error)) from None
     print(f"\nRisk for the next trading day, data to {snap.as_of:%Y-%m-%d}")
+    age = (pd.Timestamp.now() - snap.as_of).days
+    if age > OLD_AFTER:
+        print(f"These prices are {age} days old. Run `tailrisk data` to update them.")
     print(f"Position value {args.value:,.0f} {currency}\n")
     table = (snap.forecasts * args.value).rename(index=MODELS)
     table.columns = ["VaR 99%", "VaR 97.5%", "ES 97.5%"]

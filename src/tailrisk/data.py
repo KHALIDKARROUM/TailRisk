@@ -2,13 +2,14 @@
 
 Two markets, each with its own calendar: Morocco in dirhams, and the United States in dollars as a
 reference. Raw prices are cached under ``data/`` and are deliberately not committed: they are free
-to use but not ours to redistribute. ``tailrisk data`` rebuilds the cache.
+to use but not ours to redistribute. ``tailrisk data`` rebuilds the cache, one market at a time: a
+source that is down never costs the other market, nor the prices saved earlier.
 """
 
 from __future__ import annotations
 
 import warnings
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
@@ -16,7 +17,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from tailrisk.sources import brent_spot, dirham_rates, yahoo
+from tailrisk.sources import SourceError, brent_spot, dirham_rates, mirrored_rates, yahoo
 
 MOROCCO_ASSETS: dict[str, str] = {
     "USD": "US dollar, in dirhams",
@@ -83,6 +84,7 @@ BOOKS: dict[str, Book] = {
 }
 
 CACHE = Path("data")
+MARKETS = ("morocco", "us")
 MAX_GAP = 6  # the longest hole in the official Brent series, in March 2005
 MAX_MOVE = {"BRENT": 0.60}  # spot Brent really moved by 47% and 51% on 21 and 22 April 2020
 DEFAULT_MAX_MOVE = 0.35
@@ -190,9 +192,22 @@ def clean_prices(prices: pd.DataFrame) -> pd.DataFrame:
     return prices
 
 
+def _official_rates(stop: pd.Timestamp) -> pd.DataFrame:
+    """The Bank of Italy's dirham rates, from a copy of them when its own server is down."""
+    try:
+        return dirham_rates(MOROCCO_START, stop)
+    except SourceError as down:
+        try:
+            rates = mirrored_rates(MOROCCO_START, stop)
+        except SourceError as also_down:
+            raise SourceError(f"{down}, and {also_down}") from also_down
+        warnings.warn(f"{down}. Its rates were read from Frankfurter instead.", stacklevel=2)
+        return rates
+
+
 def _download_morocco(stop: pd.Timestamp) -> pd.DataFrame:
     with ThreadPoolExecutor(max_workers=4) as pool:
-        rates = pool.submit(dirham_rates, MOROCCO_START, stop)
+        rates = pool.submit(_official_rates, stop)
         brent = pool.submit(brent_spot, MOROCCO_START, stop)
         telecom = pool.submit(yahoo, "IAM.PA", MOROCCO_START, stop)
         vix = pool.submit(yahoo, VIX, MOROCCO_START, stop)
@@ -212,26 +227,38 @@ def _download_us(stop: pd.Timestamp) -> pd.DataFrame:
         return pd.concat(dict(zip([*US_ASSETS, VIX], frames, strict=True)), axis=1)
 
 
-def download_markets(end: str | None = None, cache: Path = CACHE) -> dict[str, pd.DataFrame]:
-    """Download, validate and cache both markets. ``end`` is exclusive.
+def download_markets(
+    end: str | None = None, cache: Path = CACHE
+) -> tuple[dict[str, pd.DataFrame], dict[str, str]]:
+    """Download, validate and cache each market. ``end`` is exclusive.
 
-    ``end`` defaults to today, so a session still in progress is never included.
+    ``end`` defaults to today, so a session still in progress is never included. Returns the new
+    prices, and for each market that could not be updated, the reason. Its file is left untouched.
     """
     stop = pd.Timestamp(end) if end else pd.Timestamp.now("America/New_York").tz_localize(None)
     stop = stop.normalize()
     cache.mkdir(parents=True, exist_ok=True)
-    markets = {}
-    for name, download in (("morocco", _download_morocco), ("us", _download_us)):
-        markets[name] = clean_prices(download(stop)).rename_axis("date")
-        markets[name].to_parquet(cache / f"{name}.parquet")
-    return markets
+    updated, failed = {}, {}
+    for name, download in zip(MARKETS, (_download_morocco, _download_us), strict=True):
+        try:
+            prices = clean_prices(download(stop)).rename_axis("date")
+        except (SourceError, ValueError) as error:
+            failed[name] = str(error)
+        else:
+            prices.to_parquet(cache / f"{name}.parquet")
+            updated[name] = prices
+    return updated, failed
 
 
-def load_markets(cache: Path = CACHE) -> dict[str, pd.DataFrame]:
-    paths = {name: cache / f"{name}.parquet" for name in ("morocco", "us")}
-    if not all(p.exists() for p in paths.values()):
-        raise SystemExit(f"no prices in {cache.as_posix()}/. Run `tailrisk data` first.")
-    return {name: pd.read_parquet(p) for name, p in paths.items()}
+def load_markets(names: Iterable[str] = MARKETS, cache: Path = CACHE) -> dict[str, pd.DataFrame]:
+    """Saved prices of ``names`` only, so that a missing market does not block the other."""
+    paths = {name: cache / f"{name}.parquet" for name in names}
+    missing = [name for name, path in paths.items() if not path.exists()]
+    if missing:
+        raise SystemExit(
+            f"no {' or '.join(missing)} prices in {cache.as_posix()}/. Run `tailrisk data` first."
+        )
+    return {name: pd.read_parquet(path) for name, path in paths.items()}
 
 
 def asset_returns(prices: pd.DataFrame) -> pd.DataFrame:
