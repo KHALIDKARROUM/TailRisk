@@ -101,6 +101,24 @@ The multiplier $m_t$ goes from 3 to 4 with the number of breaches in the last 25
 
 The reading: volatility models that learn from the asset's own past carry over from one market to another. A shortcut that relies on American option prices does not.
 
+## 8. Risk over 30 and 90 days
+
+30 and 90 calendar days are 21 and 63 trading days. The position is set on the first day and left alone.
+
+**Three methods**
+
+- *Square root of time*: the one-day limit of the ensemble, multiplied by $\sqrt{21}$ or $\sqrt{63}$. This is the Basel shortcut, and the reference to beat.
+- *Historical simulation*: quantiles of the past periods of the same length, over up to 1,500 days.
+- *GJR-GARCH paths*: 10,000 price paths for each day. Past standardised shocks are drawn ten days in a row and go through the GJR-GARCH recursion, so volatility moves along each path. Returns are in logs, so prices compound. The model is re-estimated every 21 days and no trend is assumed.
+
+**What was fixed first.** The length of the blocks was chosen on US equity only, among 1, 5, 10 and 21 days: 10 had the best score at both horizons. The Moroccan risks were then run once, and nothing was changed after that.
+
+**A test for periods that overlap.** One period starts each day, so neighbours share most of their days and breaches come in long runs. The Kupiec test would reject good models. The number of breaches is compared with 4,000 simulated markets in which the limit is right. Checked on 400 other simulated GJR-GARCH markets with perfect limits, the test rejects 4% to 5% of them at the 5% level, as it should. The Diebold-Mariano variance counts correlations up to twice the length of the period.
+
+**Why the dollar fails.** If daily moves were independent, the variance over 63 days would be 63 times the variance of one day. It is 1.44 times more for the dollar, against 1.03 for oil, 0.71 for Maroc Telecom and 0.65 for US equity. Blocks of ten days keep a part of these trends, not all: most breaches come from the long rises of 2008, 2014, 2022 and 2026. Longer blocks might help the dollar, but choosing them now, after seeing this result, would make the test meaningless.
+
+These results use the copy of the Bank of Italy's rates ([section 2](#2-data)) and stop on 21 December 2026, a few days later than the one-day tables.
+
 ## References
 
 - Christoffersen, P. (1998). Evaluating interval forecasts. *International Economic Review*.

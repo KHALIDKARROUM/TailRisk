@@ -7,6 +7,7 @@ Losses and forecasts are positive numbers throughout.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from functools import lru_cache
 
 import numpy as np
 import pandas as pd
@@ -58,6 +59,37 @@ def es_residual_test(
     return float(x.mean()), float((1 + np.sum(t_boot >= t_stat)) / (draws + 1))
 
 
+@lru_cache
+def _lucky_counts(n: int, p: float, days: int, draws: int = 4000, seed: int = 7) -> np.ndarray:
+    """Breach counts of a perfect model over ``n`` overlapping periods, sorted.
+
+    Shocks are Student-t with 4 degrees of freedom: one violent day then puts many periods in breach
+    at once, as in real markets, so the test does not mistake a single crash for a bad model.
+    """
+    rng = np.random.default_rng(seed)
+    counts, batch = [], 200
+    for _ in range(draws // batch):
+        level = np.cumsum(rng.standard_t(4, (batch, n + days)), axis=1)
+        counts.append(level[:, days:] - level[:, :-days])
+        # The limit is the quantile of all simulated periods, estimated batch by batch.
+        counts[-1] = (counts[-1] > np.quantile(counts[-1], 1 - p)).sum(axis=1)
+    return np.sort(np.concatenate(counts))
+
+
+def overlap_test(breaches: int, n: int, p: float, days: int) -> tuple[float, int, int]:
+    """Kupiec's question for periods of several ``days``, one starting each day.
+
+    Such periods share most of their days, so breaches come in long runs and the usual test rejects
+    good models. The count is compared with what luck gives to a perfect model instead. Returns the
+    two-sided p-value and the range that holds 95% of the lucky counts.
+    """
+    lucky = _lucky_counts(n, p, days)
+    above = np.mean(lucky >= breaches)
+    below = np.mean(lucky <= breaches)
+    low, high = np.quantile(lucky, [0.025, 0.975])
+    return float(min(1.0, 2 * min(above, below))), int(low), int(high)
+
+
 # --------------------------------------------------------------------------- scoring rules
 
 
@@ -75,14 +107,15 @@ def fz_loss(loss: np.ndarray, var: np.ndarray, es: np.ndarray, level: float) -> 
     return excess / ((1 - level) * es) + var / es + np.log(es) - 1
 
 
-def diebold_mariano(a: np.ndarray, b: np.ndarray) -> tuple[float, float]:
+def diebold_mariano(a: np.ndarray, b: np.ndarray, days: int = 1) -> tuple[float, float]:
     """(t-statistic, two-sided p-value) for equal expected loss, with Newey-West variance.
 
-    A negative statistic means ``a`` has the lower loss.
+    A negative statistic means ``a`` has the lower loss. Forecasts over several ``days`` overlap, so
+    their variance counts correlations up to twice that length.
     """
     d = np.asarray(a) - np.asarray(b)
     n = len(d)
-    lags = int(4 * (n / 100) ** (2 / 9))
+    lags = max(int(4 * (n / 100) ** (2 / 9)), 2 * (days - 1))
     e = d - d.mean()
     variance = e @ e / n
     for k in range(1, lags + 1):
