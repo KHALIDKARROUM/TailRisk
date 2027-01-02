@@ -65,6 +65,8 @@ Full tables: [summary](results/summary.csv), [crises](results/crises.csv), [pair
 
 **[Open the live dashboard](https://khalidkarroum.github.io/TailRisk/)** to compare any model with historical simulation, by risk and by crisis, and to see the tests over 30 and 90 days. It is a single file with no server and no dependencies ([`docs/index.html`](docs/index.html)).
 
+That page shows the 19-year study. For the risk of your own position today, use the [app](#your-position-in-the-browser) below.
+
 ## The data, and what I refused to use
 
 | Series | Source |
@@ -149,6 +151,16 @@ Cover removes the gains too. Its cost is not included: compare with your bank's 
 
 What is not covered keeps the same risk, on a smaller bill. The cover also gives up half of the gains when the dollar falls, as in 2025, and it has a price that TailRisk does not know.
 
+### Your position in the browser
+
+```bash
+tailrisk app
+```
+
+On Windows, you can also double-click `open-dashboard.bat`. The page shows the same figures as `tailrisk today`, with charts: the limits for the next day, 30 and 90 days, the daily gains and losses of the position, the prices behind it, and what it would have done in past crises. You can change the value and the cover, enter your own mix of bills and shares, and update the prices with a button. A position takes about 20 seconds to calculate, or up to a minute on battery, and the result is then kept until the prices change. The page runs on your computer only, and nothing you enter leaves it.
+
+### More positions
+
 `oil_bill`, `maroc_telecom` and `us_equity` work too, and so does a mix such as `"USD=-0.4,BRENT=-0.6"`. A negative weight is a bill to pay.
 
 To reproduce the study (about five minutes on 12 cores):
@@ -177,6 +189,7 @@ The same data always gives the same results. LightGBM is sensitive, though: when
 | [`robustness.py`](src/tailrisk/robustness.py) | Other seeds, windows and inputs |
 | [`horizon.py`](src/tailrisk/horizon.py) | Risk over 30 and 90 days, from simulated paths |
 | [`snapshot.py`](src/tailrisk/snapshot.py) | Risk from tomorrow to 90 days, risk contributions, cost of past crises |
+| [`app.py`](src/tailrisk/app.py) | The same risk in the browser, on your computer only |
 
 Three choices I would defend in a review:
 

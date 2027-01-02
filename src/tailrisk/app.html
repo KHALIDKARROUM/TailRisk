@@ -1,0 +1,541 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TailRisk: today's risk</title>
+<link rel="icon" href="data:,">
+<style>
+:root {
+  color-scheme: light;
+  --page: #f7f7f5; --surface: #ffffff; --ink: #191919; --ink-2: #666666; --line: #e6e6e6;
+  --model: #257de0; --baseline: #f47230; --quiet: #b8b8b8; --wash: #f0f5fc;
+  --good: #0aac23; --warning: #fbb315; --critical: #dc3c3d;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --page: #111111; --surface: #191919; --ink: #efefef; --ink-2: #9c9c9c; --line: #303030;
+    --model: #338ced; --baseline: #e76624; --quiet: #5c5c5c; --wash: #1c2631;
+  }
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--page); color: var(--ink);
+  font: 15px/1.5 system-ui, "Segoe UI", sans-serif; }
+main { max-width: 1120px; margin: 0 auto; padding: 32px 24px 64px; }
+h1 { font-size: 28px; line-height: 1.2; margin: 0 0 6px; letter-spacing: -0.01em; text-wrap: balance; }
+h2 { font-size: 17px; margin: 0 0 2px; }
+h3 { font-size: 14px; font-weight: 500; margin: 0; }
+p { margin: 0; }
+a { color: var(--model); }
+.lede { max-width: 68ch; color: var(--ink-2); }
+.note { color: var(--ink-2); font-size: 13px; }
+.top { display: flex; flex-wrap: wrap; gap: 16px 32px; justify-content: space-between; align-items: start; }
+.fresh { display: grid; gap: 6px; justify-items: end; text-align: right; }
+@media (max-width: 760px) { .fresh { justify-items: start; text-align: left; } }
+button { font: inherit; font-weight: 500; color: var(--ink); background: var(--surface);
+  border: 1px solid var(--line); border-radius: 8px; padding: 8px 14px; cursor: pointer; }
+button:hover:not(:disabled) { border-color: var(--quiet); }
+button:disabled { color: var(--ink-2); cursor: progress; }
+button.main { background: var(--ink); color: var(--surface); border-color: var(--ink); }
+:focus-visible { outline: 2px solid var(--model); outline-offset: 2px; }
+#news { margin-top: 16px; display: grid; gap: 4px; }
+.controls { display: flex; flex-wrap: wrap; gap: 14px 20px; margin: 24px 0 12px; align-items: end; }
+.controls label { display: grid; gap: 4px; font-size: 13px; color: var(--ink-2); }
+select, input[type=text] { font: inherit; font-size: 15px; color: var(--ink); background: var(--surface);
+  border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; height: 41px; }
+select { min-width: 190px; }
+input[type=text] { width: 160px; font-variant-numeric: tabular-nums; }
+input[aria-invalid=true] { border-color: var(--critical); }
+input[type=range] { width: 190px; height: 41px; margin: 0; accent-color: var(--model); }
+.row { display: contents; }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 18px 20px; }
+section.card { margin-top: 12px; }
+#meaning { margin-bottom: 20px; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; margin-top: 10px; }
+.tile { display: flex; flex-direction: column; gap: 6px; }
+.tile .label { font-size: 13px; color: var(--ink-2); }
+.tile .value { font-size: 30px; font-weight: 600; line-height: 1.15; }
+.tile .value small { font-size: 15px; font-weight: 500; color: var(--ink-2); }
+.bar { height: 8px; margin: 2px 0 4px; }
+.bar div { height: 100%; border-radius: 0 4px 4px 0; background: var(--quiet); min-width: 2px; }
+.bar div div { background: var(--model); }
+.mark { display: flex; gap: 8px; align-items: baseline; font-size: 13px; color: var(--ink-2); }
+.mark::before { content: ""; flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--c, var(--quiet)); }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 8px 0 2px; font-size: 13px; color: var(--ink-2); }
+.legend span { display: inline-flex; align-items: center; gap: 7px; }
+.key { flex: none; width: 12px; height: 12px; border-radius: 3px; background: var(--k); }
+.key.line { width: 16px; height: 2px; border-radius: 1px; }
+.key.dot { width: 9px; height: 9px; border-radius: 50%; }
+.key.dash { width: 16px; height: 0; background: none; border-top: 1.5px dashed var(--ink-2); border-radius: 0; }
+.plot { position: relative; margin-top: 8px; }
+.plot svg { display: block; width: 100%; height: auto; touch-action: pan-y; }
+.plot text { fill: var(--ink-2); font-size: 12px; font-variant-numeric: tabular-nums; }
+.tip { position: absolute; top: 8px; pointer-events: none; background: var(--surface);
+  border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; font-size: 13px;
+  box-shadow: 0 4px 14px rgb(0 0 0 / 0.12); white-space: nowrap; z-index: 1; }
+.tip div { display: flex; align-items: center; gap: 8px; color: var(--ink-2); }
+.tip b { color: var(--ink); font-variant-numeric: tabular-nums; }
+.prices { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 20px 28px; margin-top: 10px; }
+.scroll { overflow-x: auto; margin-top: 8px; }
+table { border-collapse: collapse; width: 100%; font-size: 14px; }
+th, td { text-align: right; padding: 8px 12px; border-bottom: 1px solid var(--line);
+  white-space: nowrap; font-variant-numeric: tabular-nums; }
+tbody tr:last-child td { border-bottom: 0; }
+th { font-weight: 500; font-size: 13px; color: var(--ink-2); vertical-align: bottom; }
+th:first-child, td:first-child { text-align: left; padding-left: 0; }
+td small { display: block; color: var(--ink-2); font-size: 12px; }
+td svg { display: block; margin-left: auto; }
+tr.on td { background: var(--wash); font-weight: 600; }
+tr.on td:first-child { padding-left: 8px; }
+#results { transition: opacity 0.15s; }
+#results.old { opacity: 0.45; }
+.wait { display: flex; gap: 12px; align-items: center; }
+.wait i { width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--line);
+  border-top-color: var(--model); animation: turn 0.9s linear infinite; }
+@keyframes turn { to { transform: rotate(1turn); } }
+@media (prefers-reduced-motion: reduce) { .wait i { animation-duration: 4s; } #results { transition: none; } }
+footer { margin-top: 28px; }
+</style>
+</head>
+<body>
+<main>
+<header class="top">
+  <div>
+    <h1>How much could this position lose?</h1>
+    <p class="lede">Choose a position and its value. TailRisk gives the loss that should be exceeded
+    only 1 time in 100, for the next trading day and for a bill paid in 30 or 90 days.</p>
+  </div>
+  <div class="fresh">
+    <button id="update" type="button">Update prices</button>
+    <p class="note" id="asof"></p>
+  </div>
+</header>
+<div class="card" id="news" role="status" hidden></div>
+
+<div class="controls">
+  <label>Position <select id="position"></select></label>
+  <label id="valueBox"><span id="valueLabel">Value</span>
+    <input id="value" type="text" inputmode="numeric" autocomplete="off"></label>
+  <form class="row" id="mix" hidden>
+    <label>Dollars to pay, in MAD <input id="mixUSD" type="text" inputmode="numeric" autocomplete="off"></label>
+    <label>Oil to buy, in MAD <input id="mixBRENT" type="text" inputmode="numeric" autocomplete="off"></label>
+    <label>Maroc Telecom shares held, in MAD <input id="mixIAM" type="text" inputmode="numeric" autocomplete="off"></label>
+    <button class="main" type="submit">Calculate</button>
+  </form>
+  <label id="coverBox"><span>Covered at today's price: <b id="coverText"></b></span>
+    <input id="cover" type="range" min="0" max="100" step="5"></label>
+  <label>Charts show <select id="period"></select></label>
+</div>
+<p class="note" id="meaning"></p>
+
+<div class="card wait" id="wait" role="status"><i></i><p id="waitText"></p></div>
+
+<div id="results" hidden>
+  <h2>1 chance in 100 of losing more than</h2>
+  <div class="tiles" id="tiles"></div>
+  <p class="note" id="coverNote" style="margin-top:10px">Cover removes the gains too. Its cost is not
+  included: compare with your bank's price.</p>
+
+  <section class="card">
+    <h2>Your position, day by day</h2>
+    <p class="note" id="dailyNote"></p>
+    <div class="legend" id="dailyLegend"></div>
+    <div class="plot" id="daily"></div>
+    <details style="margin-top:10px"><summary class="note" id="beyondTitle"></summary>
+      <div class="scroll"><table id="beyond"></table></div></details>
+  </section>
+
+  <section class="card">
+    <h2 id="priceTitle"></h2>
+    <div class="prices" id="prices"></div>
+  </section>
+
+  <section class="card">
+    <h2>The same position in past crises</h2>
+    <p class="note">The position is set on the first day and left alone until the last.</p>
+    <div class="legend">
+      <span><i class="key" style="--k:var(--model)"></i>Gain or loss at the end</span>
+      <span><i class="key dot" style="--k:var(--baseline)"></i>Worst moment on the way</span>
+    </div>
+    <div class="scroll"><table id="crises"></table></div>
+  </section>
+
+  <section class="card" id="shareBox">
+    <h2>Where the risk comes from</h2>
+    <p class="note">A negative share lowers the risk of the whole.</p>
+    <div class="scroll"><table id="shares"></table></div>
+  </section>
+
+  <section class="card">
+    <h2>What each model says for the next trading day</h2>
+    <p class="note">The figures above use the ensemble, the average of the four others. It did best on
+    the three Moroccan risks over 19 years.</p>
+    <div class="scroll"><table id="models"></table></div>
+  </section>
+</div>
+
+<footer class="note">
+  Educational research, not investment advice. Dirham rates: Bank of Italy. Brent: US Energy
+  Information Administration, through FRED. Shares: Yahoo Finance.
+  <a href="https://khalidkarroum.github.io/TailRisk/">See how the models were tested</a>
+</footer>
+</main>
+
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const NS = "http://www.w3.org/2000/svg";
+const MIX = "mix", SIGN = { USD: -1, BRENT: -1, IAM: 1 };
+const PERIODS = { "3 months": 63, "1 year": 250, "5 years": 1250, "All the data": Infinity };
+const minus = (s) => s.replace("-", "\u2212");
+const whole = (x) => minus((Math.round(x) || 0).toLocaleString("en"));
+const signed = (x) => (Math.round(x) > 0 ? "+" : "") + whole(x);
+const pct = (x, d = 1) => minus((x * 100).toFixed(d)) + "%";
+const compact = (x) => (Math.abs(x) < 10000 ? minus(x.toLocaleString("en", { maximumFractionDigits: 2 }))
+  : minus(x.toLocaleString("en", { notation: "compact", maximumFractionDigits: 1 })));
+const day = (s, form = { day: "numeric", month: "short", year: "numeric" }) =>
+  new Date(s + "T00:00Z").toLocaleDateString("en-GB", { ...form, timeZone: "UTC" });
+
+function el(tag, attrs = {}, ...children) {
+  const node = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
+  node.append(...children);
+  return node;
+}
+function svg(tag, attrs, text) {
+  const node = document.createElementNS(NS, tag);
+  for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+function table(host, head, body, activeRow = -1) {
+  const row = (cells, tag) => el("tr", {}, ...cells.map((c) => el(tag, {}, c)));
+  const lines = body.map((cells) => row(cells, "td"));
+  if (activeRow >= 0) lines[activeRow].className = "on";
+  host.replaceChildren(el("thead", {}, row(head, "th")), el("tbody", {}, ...lines));
+}
+
+/* What the reader chose. Kept in this browser for the next visit. */
+const choice = { position: "dollar_bill", value: 1000000, cover: 0, period: "1 year",
+  mix: { USD: 400000, BRENT: 600000, IAM: 0 } };
+try {
+  const saved = JSON.parse(localStorage.getItem("tailrisk") || "{}");
+  for (const k of Object.keys(choice)) if (typeof saved[k] === typeof choice[k] && saved[k]) choice[k] = saved[k];
+} catch { /* a private window: start from the defaults */ }
+function save() {
+  try { localStorage.setItem("tailrisk", JSON.stringify(choice)); } catch { /* same */ }
+}
+
+let books = [], markets = {}, shown = null, asked = 0;
+
+/* "1,000,000", "1 000 000" and "1'000'000" are the same amount. */
+function readAmount(input, least) {
+  const x = Number(input.value.replace(/[\s,'\u2019\u202f\u00a0]/g, "") || NaN);
+  const ok = Number.isFinite(x) && x >= least && x <= 1e13;
+  input.setAttribute("aria-invalid", String(!ok));
+  return ok ? x : null;
+}
+const mixTotal = () => Object.values(choice.mix).reduce((a, b) => a + b, 0);
+function mixText() {
+  return Object.entries(choice.mix).filter(([, v]) => v > 0)
+    .map(([asset, v]) => `${asset}=${(SIGN[asset] * v) / mixTotal()}`).join(",");
+}
+const isMix = () => choice.position === MIX;
+const fullValue = () => (isMix() ? mixTotal() : choice.value);
+
+async function ask(path, options) {
+  let answer;
+  try { answer = await fetch(path, options); } catch {
+    throw new Error("TailRisk is no longer running. Start it again, then reload this page.");
+  }
+  const content = await answer.json();
+  if (!answer.ok) throw new Error(content.error);
+  return content;
+}
+
+function nice(low, high, count) {
+  const rough = (high - low) / count, power = 10 ** Math.floor(Math.log10(rough));
+  const step = [1, 2, 2.5, 5, 10].map((k) => k * power).find((s) => s >= rough * 0.999);
+  const ticks = [];
+  for (let k = Math.floor(low / step + 1e-9); k <= Math.ceil(high / step - 1e-9); k++) ticks.push(k * step);
+  return ticks;
+}
+
+/* One time-series chart: bars or a line, an optional limit, a crosshair with a tooltip. */
+function chart(host, { dates, from, values, kind, limit, height, format, label, rows }) {
+  host.replaceChildren();
+  const W = Math.max(host.clientWidth, 280), H = height, to = dates.length - 1, n = to - from + 1;
+  let low = kind === "bars" ? 0 : Infinity, high = kind === "bars" ? 0 : -Infinity;
+  for (let i = from; i <= to; i++) { low = Math.min(low, values[i]); high = Math.max(high, values[i]); }
+  if (limit !== undefined) low = Math.min(low, limit);
+  if (high === low) high = low + 1;
+  const ticks = nice(low, high, 5), min = ticks[0], max = ticks.at(-1);
+  const m = { l: 14 + 7 * Math.max(...ticks.map((t) => format(t).length)), r: 12, t: 12, b: 26 };
+  const x = (i) => m.l + ((i - from + 0.5) / n) * (W - m.l - m.r);
+  const y = (v) => m.t + ((max - v) / (max - min)) * (H - m.t - m.b);
+  const root = svg("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", tabindex: 0, "aria-label": label });
+  for (const v of ticks) {
+    root.append(svg("line", { x1: m.l, x2: W - m.r, y1: y(v), y2: y(v), stroke: "var(--line)" }));
+    root.append(svg("text", { x: m.l - 8, y: y(v) + 4, "text-anchor": "end" }, format(v)));
+  }
+  const unit = n > 700 ? 4 : 7, marks = [];
+  for (let i = from + 1; i <= to; i++) if (dates[i].slice(0, unit) !== dates[i - 1].slice(0, unit)) marks.push(i);
+  const step = Math.ceil((marks.length * 62) / (W - m.l - m.r));
+  marks.filter((_, k) => k % step === 0).forEach((i) => {
+    const text = unit === 4 ? dates[i].slice(0, 4) : day(dates[i], { month: "short", year: "2-digit" });
+    if (x(i) < W - 26) root.append(svg("text", { x: x(i), y: H - 6, "text-anchor": "middle" }, text));
+  });
+  if (kind === "bars") {
+    const paths = { "var(--quiet)": "", "var(--critical)": "" };
+    for (let i = from; i <= to; i++) {
+      paths[values[i] < limit ? "var(--critical)" : "var(--quiet)"] +=
+        `M${x(i).toFixed(1)} ${y(0).toFixed(1)}V${y(values[i]).toFixed(1)}`;
+    }
+    const thin = Math.min(8, Math.max(0.6, ((W - m.l - m.r) / n) * 0.6));
+    for (const [stroke, d] of Object.entries(paths)) {
+      root.append(svg("path", { d, stroke, fill: "none",
+        "stroke-width": stroke === "var(--critical)" ? Math.max(1.5, thin) : thin }));
+    }
+  } else {
+    let d = "";
+    for (let i = from; i <= to; i++) d += `${d ? "L" : "M"}${x(i).toFixed(1)} ${y(values[i]).toFixed(1)}`;
+    root.append(svg("path", { d, stroke: "var(--model)", fill: "none", "stroke-width": 2,
+      "stroke-linejoin": "round", "stroke-linecap": "round" }));
+    root.append(svg("circle", { cx: x(to), cy: y(values[to]), r: 4, fill: "var(--model)",
+      stroke: "var(--surface)", "stroke-width": 2 }));
+  }
+  if (limit !== undefined) {
+    root.append(svg("line", { x1: m.l, x2: W - m.r, y1: y(limit), y2: y(limit),
+      stroke: "var(--ink-2)", "stroke-width": 1.5, "stroke-dasharray": "6 4" }));
+  }
+  const cross = svg("line", { y1: m.t, y2: H - m.b, stroke: "var(--ink-2)", visibility: "hidden" });
+  root.append(cross);
+  const tip = el("div", { class: "tip", hidden: "" });
+  host.append(root, tip);
+
+  let at = to;
+  const show = (i) => {
+    at = Math.min(to, Math.max(from, i));
+    cross.setAttribute("x1", x(at)); cross.setAttribute("x2", x(at));
+    cross.setAttribute("visibility", "visible");
+    tip.replaceChildren(el("div", {}, day(dates[at])), ...rows(at).map(([value, name]) =>
+      el("div", {}, el("b", {}, value), name)));
+    tip.hidden = false;
+    const px = (x(at) / W) * host.clientWidth, w = tip.offsetWidth;
+    tip.style.left = `${px + w + 24 > host.clientWidth ? Math.max(0, px - w - 12) : px + 12}px`;
+  };
+  const hide = () => { tip.hidden = true; cross.setAttribute("visibility", "hidden"); };
+  root.addEventListener("pointermove", (e) => {
+    const box = root.getBoundingClientRect();
+    show(Math.floor(from + (((e.clientX - box.left) / box.width) * W - m.l) / (W - m.l - m.r) * n));
+  });
+  root.addEventListener("pointerleave", hide);
+  root.addEventListener("focus", () => show(at));
+  root.addEventListener("blur", hide);
+  root.addEventListener("keydown", (e) => {
+    const move = { ArrowLeft: -1, ArrowRight: 1, PageUp: -21, PageDown: 21 }[e.key];
+    if (move) { e.preventDefault(); show(at + move); }
+  });
+}
+
+/* A bar on a shared scale inside a table cell. The dot is a second, separate figure. */
+function cellBar(value, low, high, dot) {
+  const W = 220, x = (v) => 8 + ((v - low) / (high - low || 1)) * (W - 16);
+  const root = svg("svg", { width: W, height: 20, "aria-hidden": "true" });
+  const a = x(Math.min(0, value)), b = x(Math.max(0, value)), r = Math.min(4, b - a);
+  const d = value < 0 ? `M${b} 5H${a + r}Q${a} 5 ${a} ${5 + r}V${15 - r}Q${a} 15 ${a + r} 15H${b}Z`
+    : `M${a} 5H${b - r}Q${b} 5 ${b} ${5 + r}V${15 - r}Q${b} 15 ${b - r} 15H${a}Z`;
+  root.append(svg("path", { d, fill: "var(--model)" }));
+  root.append(svg("line", { x1: x(0), x2: x(0), y1: 0, y2: 20, stroke: "var(--ink-2)" }));
+  if (dot !== undefined) root.append(svg("circle", { cx: x(dot), cy: 10, r: 5, fill: "var(--baseline)",
+    stroke: "var(--surface)", "stroke-width": 2 }));
+  return root;
+}
+
+function pastTest(row) {
+  const mark = (color, text) => el("p", { class: "mark", style: `--c:var(--${color})` }, text);
+  if (!row) return mark("quiet", "Not tested on this position.");
+  const text = row.days ? `Broken ${row.breaches} times in ${row.days.toLocaleString("en")} past days, ${Math.round(row.expected)} expected.`
+    : `Broken ${pct(row.broken)} of the time in the past, 1% expected.`;
+  return row.too_low ? mark("critical", `Too low. ${text} Losses can be larger.`)
+    : mark("good", `Tested. ${text}`);
+}
+
+function render() {
+  if (!shown) return;
+  const R = shown, cover = R.bill ? choice.cover / 100 : 0, full = fullValue(), value = full * (1 - cover);
+  const money = (x) => `${whole(x)} ${R.currency}`;
+  const ensemble = R.models.find((m) => m.name === "Ensemble");
+
+  const limits = [["Next trading day", ensemble, R.daily_record, "days"],
+    ...R.periods.map((p) => [`Over ${p.name}`, p, p.broken === null ? null : p, "periods"])];
+  const longest = Math.max(...limits.map((l) => l[1].var99));
+  $("tiles").replaceChildren(...limits.map(([label, risk, record, unit]) => {
+    const outer = el("div", { style: `width:${(risk.var99 / longest) * 100}%` },
+      el("div", { style: `width:${(1 - cover) * 100}%;min-width:0` }));
+    return el("div", { class: "card tile" }, el("div", { class: "label" }, label),
+      el("div", { class: "value" }, whole(risk.var99 * value), " ", el("small", {}, R.currency)),
+      el("div", { class: "bar", "aria-hidden": "true" }, outer),
+      el("p", { class: "note" }, cover ? `${money(risk.var99 * full)} without cover`
+        : `${pct(risk.var99)} of the position`),
+      el("p", { class: "note" }, `Average loss in the worst 2.5% of ${unit}: ${money(risk.es975 * value)}`),
+      pastTest(record));
+  }));
+  $("coverNote").hidden = !cover;
+
+  const count = Math.min(PERIODS[choice.period], R.dates.length), from = R.dates.length - count;
+  const limit = ensemble.var99, gains = R.gains.map((g) => g * value);
+  const beyond = [];
+  for (let i = from; i < R.dates.length; i++) if (R.gains[i] < -limit) beyond.push(i);
+  $("dailyNote").textContent = `What ${money(value)} would have gained or lost on each of the last `
+    + `${count.toLocaleString("en")} trading days. ${beyond.length} of them lost more than the next day's limit.`;
+  $("dailyLegend").replaceChildren(
+    el("span", {}, el("i", { class: "key", style: "--k:var(--quiet)" }), "Gain or loss of the day"),
+    el("span", {}, el("i", { class: "key", style: "--k:var(--critical)" }), "Loss beyond the limit"),
+    el("span", {}, el("i", { class: "key dash" }), `Limit for the next trading day: ${money(-limit * value)}`));
+  chart($("daily"), { dates: R.dates, from, values: gains, kind: "bars", height: 300, format: compact,
+    limit: -limit * value, label: `Daily gains and losses of the position, with the limit for the next trading day`,
+    rows: (i) => [[`${signed(gains[i])} ${R.currency}`, pct(R.gains[i], 2)]] });
+  $("beyondTitle").textContent = `List the ${beyond.length} days beyond the limit`;
+  $("beyondTitle").parentElement.hidden = !beyond.length;
+  table($("beyond"), ["Date", "Loss", "Share of the position"],
+    beyond.reverse().map((i) => [day(R.dates[i]), money(-gains[i]), pct(-R.gains[i], 2)]));
+
+  $("priceTitle").textContent = R.prices.length > 1 ? "The prices behind it" : R.prices[0].name;
+  $("prices").replaceChildren(...R.prices.map((p) => el("div", {},
+    ...(R.prices.length > 1 ? [el("h3", {}, p.name)] : []), el("p", { class: "note" }), el("div", { class: "plot" }))));
+  R.prices.forEach((p, k) => {
+    const last = p.values.at(-1), change = last / p.values[from] - 1;
+    const two = (v) => minus(v.toLocaleString("en", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+    const [note, host] = [...$("prices").children[k].children].slice(-2);
+    note.textContent = `${two(last)} on ${day(R.dates.at(-1))}, ${change < 0 ? "down" : "up"} `
+      + `${pct(Math.abs(change))} since ${day(R.dates[from])}.`;
+    chart(host, { dates: R.dates, from, values: p.values, kind: "line", height: 240, format: compact,
+      label: `${p.name}, ${note.textContent}`, rows: (i) => [[two(p.values[i]), ""]] });
+  });
+
+  const ends = R.stress.flatMap((s) => [s.total_gain, s.worst_point]);
+  const low = Math.min(0, ...ends), high = Math.max(0, ...ends);
+  const both = (x) => { const s = el("span", {}, signed(x * value)); s.append(el("small", {}, pct(x))); return s; };
+  table($("crises"), ["Crisis", "", `At the end (${R.currency})`, "Worst moment", "Worst day"],
+    R.stress.map((s) => [
+      el("span", {}, s.name, el("small", {}, `${day(s.first, { month: "short", year: "numeric" })} to ${day(s.last, { month: "short", year: "numeric" })}`)),
+      cellBar(s.total_gain, low, high, s.worst_point), both(s.total_gain), both(s.worst_point), both(s.worst_day)]));
+
+  $("shareBox").hidden = R.contributions.length < 2;
+  const shares = R.contributions.map((c) => c.share);
+  table($("shares"), ["Asset", "", "Share of the risk"], [...R.contributions].sort((a, b) => b.share - a.share)
+    .map((c) => [c.name, cellBar(c.share, Math.min(0, ...shares), Math.max(...shares)), pct(c.share)]));
+
+  const top = Math.max(...R.models.map((m) => m.var99));
+  table($("models"), ["Model", "", `1 in 100 (${R.currency})`, "1 in 40", "Average of the worst 2.5%"],
+    R.models.map((m) => [m.name, cellBar(m.var99, 0, top), whole(m.var99 * value), whole(m.var975 * value),
+      whole(m.es975 * value)]), R.models.indexOf(ensemble));
+}
+
+function controls() {
+  const book = books.find((b) => b.id === choice.position);
+  const bill = isMix() ? !choice.mix.IAM : /_bill$/.test(choice.position);
+  $("position").value = choice.position;
+  $("period").value = choice.period;
+  $("mix").hidden = !isMix();
+  $("valueBox").hidden = isMix();
+  $("coverBox").hidden = !bill;
+  $("cover").value = choice.cover;
+  $("coverText").textContent = `${choice.cover}%`;
+  $("meaning").textContent = book ? book.meaning
+    : "Enter what you have to pay and what you hold, each at today's price. Leave 0 for the rest.";
+  $("valueLabel").textContent = `Value, in ${book ? book.currency : "MAD"}`;
+  const market = markets[book ? book.market : "morocco"];
+  $("asof").textContent = market
+    ? `Prices to ${day(market.as_of)}${market.old ? ". They are old: update them." : ""}` : "No prices saved yet";
+}
+
+function wait(text) { $("wait").hidden = !text; $("waitText").textContent = text || ""; }
+function say(lines) {
+  $("news").hidden = !lines.length;
+  $("news").replaceChildren(...lines.map((l) =>
+    el("p", { class: "mark", style: `--c:var(--${l.ok ? "good" : "critical"})` }, l.text)));
+}
+
+async function load() {
+  const mine = ++asked, book = books.find((b) => b.id === choice.position);
+  controls();
+  if (!markets[book ? book.market : "morocco"]) {
+    shown = null; $("results").hidden = true; wait("");
+    say([{ ok: false, text: "No prices are saved for this position yet. Press \u201cUpdate prices\u201d: it takes one or two minutes." }]);
+    return;
+  }
+  const text = isMix() ? mixText() : choice.position;
+  if (!text) { wait(""); return; }
+  $("results").className = "old";
+  const slow = setTimeout(() => { if (mine === asked) wait("Calculating this position. It takes about 20 seconds, or up to a minute on battery. The result is then kept until the prices change."); }, 150);
+  try {
+    const answer = await ask(`/api/risk?position=${encodeURIComponent(text)}`);
+    if (mine !== asked) return;
+    shown = answer;
+    $("results").hidden = false;
+    render();
+  } catch (error) {
+    if (mine !== asked) return;
+    shown = null; $("results").hidden = true;
+    say([{ ok: false, text: error.message }]);
+  } finally {
+    clearTimeout(slow);
+    if (mine === asked) { wait(""); $("results").className = ""; }
+  }
+}
+
+$("position").addEventListener("change", () => { choice.position = $("position").value; save(); say([]); load(); });
+$("period").addEventListener("change", () => { choice.period = $("period").value; save(); render(); });
+$("cover").addEventListener("input", () => {
+  choice.cover = Number($("cover").value); $("coverText").textContent = `${choice.cover}%`; save(); render();
+});
+$("value").addEventListener("input", () => {
+  const x = readAmount($("value"), 1);
+  if (x !== null) { choice.value = x; save(); render(); }
+});
+$("value").addEventListener("change", () => { if (readAmount($("value"), 1) !== null) $("value").value = whole(choice.value); });
+$("mix").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const read = Object.keys(SIGN).map((a) => [a, $(`mix${a}`).value.trim() ? readAmount($(`mix${a}`), 0) : 0]);
+  if (read.some(([, v]) => v === null)) return;
+  if (!read.some(([, v]) => v > 0)) { say([{ ok: false, text: "Enter at least one amount above 0." }]); return; }
+  choice.mix = Object.fromEntries(read);
+  for (const [a, v] of read) $(`mix${a}`).value = whole(v);
+  save(); say([]); load();
+});
+$("update").addEventListener("click", async () => {
+  $("update").disabled = true; $("update").textContent = "Updating\u2026";
+  say([]); $("news").hidden = false; $("news").textContent = "Downloading the prices. It takes one or two minutes, more on a slow connection. You can keep using the page.";
+  try {
+    const lines = await ask("/api/update", { method: "POST", headers: { "X-TailRisk": "1" } });
+    ({ markets } = await ask("/api/status"));
+    say(lines);
+    const keep = [...$("news").childNodes];
+    await load();
+    if (shown) { $("news").replaceChildren(...keep); $("news").hidden = false; }
+  } catch (error) { say([{ ok: false, text: error.message }]); }
+  $("update").disabled = false; $("update").textContent = "Update prices";
+});
+let width = innerWidth;
+addEventListener("resize", () => { if (innerWidth !== width) { width = innerWidth; render(); } });
+
+(async () => {
+  for (const name of Object.keys(PERIODS)) $("period").append(new Option(name, name));
+  if (!(choice.period in PERIODS)) choice.period = "1 year";
+  $("value").value = whole(choice.value);
+  for (const a of Object.keys(SIGN)) $(`mix${a}`).value = whole(choice.mix[a] || 0);
+  try { ({ books, markets } = await ask("/api/status")); } catch (error) {
+    wait(""); say([{ ok: false, text: error.message }]); return;
+  }
+  for (const b of books) $("position").append(new Option(b.label, b.id));
+  $("position").append(new Option("My own mix", MIX));
+  if (!isMix() && !books.some((b) => b.id === choice.position)) choice.position = books[0].id;
+  load();
+})();
+</script>
+</body>
+</html>
