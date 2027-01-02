@@ -19,7 +19,6 @@ from tailrisk.data import (
     download_markets,
     load_markets,
 )
-from tailrisk.models import MODELS
 
 if TYPE_CHECKING:
     from tailrisk.snapshot import Snapshot
@@ -152,18 +151,28 @@ def _print_cover(snap: Snapshot, cover: float, value: float) -> None:
     print("Cover removes the gains too. Its cost is not included: compare with your bank's price.")
 
 
-def _track_record(weights: Mapping[str, float]) -> pd.DataFrame | None:
+def tested_as(weights: Mapping[str, float]) -> str | None:
+    """The name under which this position was tested, if it was."""
+    return next((name for name, book in BOOKS.items() if book.weights == weights), None)
+
+
+def track_record(weights: Mapping[str, float]) -> pd.DataFrame | None:
     """How the 30 and 90 day limits did in the backtest, if this position was tested."""
-    tested = [name for name, book in BOOKS.items() if book.weights == weights]
-    path = RESULTS / "horizons.csv"
-    if not tested or not path.exists():
+    name, path = tested_as(weights), RESULTS / "horizons.csv"
+    if name is None or not path.exists():
         return None
     table = pd.read_csv(path)
-    mine = (table["portfolio"] == tested[0]) & (table["method"] == "gjr_paths")
+    mine = (table["portfolio"] == name) & (table["method"] == "gjr_paths")
     return table[mine].set_index("horizon")
 
 
+def too_low(record: pd.DataFrame) -> list[str]:
+    """The horizons whose 99% limit was broken too often to be bad luck."""
+    return list(record.index[(record["var99_p"] < 0.05) & (record["var99_breach_rate"] > 0.01)])
+
+
 def cmd_today(args: argparse.Namespace) -> None:
+    from tailrisk.models import MODELS
     from tailrisk.snapshot import take_snapshot
 
     market, currency, weights = parse_position(args.position)
@@ -185,7 +194,7 @@ def cmd_today(args: argparse.Namespace) -> None:
 
     print(amounts(snap.forecasts.rename(index=MODELS)).to_string())
     print("\nOver a longer period, if nothing is done meanwhile")
-    periods, record = amounts(snap.periods), _track_record(weights)
+    periods, record = amounts(snap.periods), track_record(weights)
     if record is None:
         print(periods.to_string())
         print("These limits were not tested on this position.")
@@ -193,8 +202,8 @@ def cmd_today(args: argparse.Namespace) -> None:
         rate = record["var99_breach_rate"]
         print(periods.assign(**{"VaR 99% broken": rate.map("{:.1%}".format)}).to_string())
         print("The last column is the past test. It should be close to 1%.")
-        failed = record.index[(record["var99_p"] < 0.05) & (rate > 0.01)]
-        if len(failed):
+        failed = too_low(record)
+        if failed:
             print(
                 f"Warning: too low in the past over {' and '.join(failed)}. Losses can be larger."
             )
@@ -206,6 +215,12 @@ def cmd_today(args: argparse.Namespace) -> None:
     print(stress.map("{:.1%}".format).to_string())
     if args.cover is not None:
         _print_cover(snap, args.cover, args.value)
+
+
+def cmd_app(args: argparse.Namespace) -> None:
+    from tailrisk.app import serve
+
+    serve(args.port, open_browser=not args.no_browser)
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -238,6 +253,11 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--value", type=float, default=1_000_000, help="value of the position")
     p.add_argument("--cover", type=percent, help="share of a bill covered, in percent, such as 50")
     p.set_defaults(run=cmd_today)
+
+    p = sub.add_parser("app", help="see the risk of a position in the browser")
+    p.add_argument("--port", type=int, default=8765, help="(default: 8765)")
+    p.add_argument("--no-browser", action="store_true", help="do not open the browser")
+    p.set_defaults(run=cmd_app)
 
     args = parser.parse_args(argv)
     args.run(args)

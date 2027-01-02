@@ -1,4 +1,6 @@
 * text=auto eol=lf
 *.png binary
+*.bat eol=crlf
 docs/index.html linguist-generated
 src/tailrisk/dashboard.html linguist-documentation
+src/tailrisk/app.html linguist-documentation
